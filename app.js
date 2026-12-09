@@ -80,7 +80,7 @@ function demoStart() {
   const plan = gestern.concat(heute);
   return {
     e: plan.map(([name, k, t], i) => ({ id: i + 1, cid: uuid(), name, k, g: BYK[k].g, t, geraet: "demo" })).sort((a, b) => a.t - b.t),
-    a: { titel: "JGA Tom", ehrengast: "Tom", rolle: "braeutigam", tagwechsel: 6 }, al: [], b: {}, n: [...new Set(plan.map(x => x[0]))], naechste: plan.length + 1,
+    a: { titel: "JGA Tom", ehrengast: "Tom", rolle: "braeutigam", tagwechsel: 6 }, al: [], b: {}, n: [...new Set(plan.map(x => x[0]))], reg: Object.fromEntries(plan.map(x => [x[0], "demo"])), naechste: plan.length + 1,
   };
 }
 function demoDaten() { let d = ls.get(DEMOKEY, null); if (!d) { d = demoStart(); ls.set(DEMOKEY, d); } return d; }
@@ -94,9 +94,16 @@ const DEMO_API = {
     for (const o of ops) {
       if (o.t === "neu" && !d.e.some(x => x.cid === o.cid)) d.e.push({ id: d.naechste++, cid: o.cid, name: demoAlias(d, normName(o.name)), k: o.k, g: o.g, t: Math.min(Date.now(), o.zeit), geraet: GERAET });
       if (o.t === "weg") d.e = d.e.filter(x => !(x.cid === o.cid && x.geraet === GERAET));
-      if (o.t === "name") { const nm = demoAlias(d, normName(o.name)); d.n = d.n || []; if (nm && !d.n.includes(nm)) d.n.push(nm); }
+      if (o.t === "name") { const nm = demoAlias(d, normName(o.name)); d.n = d.n || []; d.reg = d.reg || {}; if (nm && !d.n.includes(nm)) d.n.push(nm); if (nm && (!d.reg[nm] || o.ueber)) d.reg[nm] = GERAET; }
     }
     d.e.sort((a, b) => a.t - b.t); demoSpeichern(d); return ops.length;
+  },
+  namePruefen(name) {
+    const d = demoDaten(), nm = demoAlias(d, normName(name)), wem = (d.reg || {})[nm];
+    if (!wem) return { status: "frei" };
+    if (wem === GERAET) return { status: "meins" };
+    const t = d.e.filter(x => x.name === nm && x.geraet === wem).map(x => x.t);
+    return { status: "anderes", zuletzt: t.length ? Math.max(...t) : null };
   },
   bildSetzen(name, bild) {
     const d = demoDaten(); name = demoAlias(d, normName(name));
@@ -156,6 +163,7 @@ const api = {
   stand: () => DEMO ? DEMO_API.stand() : rpc("stand", { p_event: EVENT }),
   bilder: () => DEMO ? DEMO_API.bilder() : rpc("bilder", { p_event: EVENT }),
   sync: ops => DEMO ? DEMO_API.sync(ops) : rpc("sync", { p_event: EVENT, p_geraet: GERAET, p_ops: ops.map(o => o.t === "neu" ? { ...o, zeit: new Date(o.zeit).toISOString() } : o) }),
+  namePruefen: name => DEMO ? DEMO_API.namePruefen(name) : rpc("name_pruefen", { p_event: EVENT, p_name: name, p_geraet: GERAET }),
   bildSetzen: (name, bild) => DEMO ? DEMO_API.bildSetzen(name, bild) : rpc("bild_setzen", { p_event: EVENT, p_name: name, p_bild: bild, p_geraet: GERAET }),
   admin: (fn, args = {}) => DEMO ? DEMO_API.admin(fn, args) : rpc(fn, args),
 };
@@ -555,10 +563,24 @@ function rundeEintragen() {
   runde.offen = false; runde.namen.clear(); runde.k = null;
   render(); senden();
 }
-function waehle(n) {
+// Läuft der Name schon auf einem anderen Handy? Dann erst nachfragen (zwei "Max", Vertipper auf "Tom" statt "Tim").
+let wahlWartet = null;
+async function nameAntippen(n) {
+  if (n === ich) { werOffen = false; render(); return; }
+  let st = null;
+  try { st = await api.namePruefen(n); } catch {}   // ohne Netz einfach weiter
+  if (st && st.status === "anderes") {
+    wahlWartet = n;
+    $("namewarntext").textContent = `„${n}“ ist schon auf einem anderen Handy angemeldet${st.zuletzt ? ` (dort zuletzt um ${uhr(st.zuletzt)} eingetragen)` : ""}. Bist du das wirklich, z. B. mit neuem Handy? Gibt es zwei ${n}, nimm lieber einen anderen Namen, z. B. „${n} B.“.`;
+    $("namewarnung").hidden = false; $("namewarnung").scrollIntoView({ behavior: "smooth", block: "center" });
+    return;
+  }
+  waehle(n);
+}
+function waehle(n, uebernehmen = false) {
   const neu = n !== ich;
-  ich = n; ls.set(K("ich"), ich); werOffen = false; fotoMeldung = "";
-  if (neu) { queue.push({ t: "name", cid: uuid(), name: n }); queueSpeichern(); senden(); }
+  ich = n; ls.set(K("ich"), ich); werOffen = false; fotoMeldung = ""; wahlWartet = null; $("namewarnung").hidden = true;
+  if (neu || uebernehmen) { queue.push({ t: "name", cid: uuid(), name: n, ueber: uebernehmen }); queueSpeichern(); senden(); }
   render();
   if (!bilder[n]) { const f = $("fotoknopf"); f.classList.remove("puls"); void f.offsetWidth; f.classList.add("puls"); }
 }
@@ -575,6 +597,134 @@ function renderVerlauf() {
   const liste = E.filter(e => (!vf.name || e.name === vf.name) && (!vf.tag || tagKey(e.t) === vf.tag)).reverse();
   $("vSumme").textContent = liste.length ? `${plural(liste.length, "Getränk", "Getränke")}, zusammen ${f1(liste.reduce((a, e) => a + e.g, 0) / EINHEIT)} Bier.` : "";
   $("vListe").innerHTML = liste.map(e => `<li><span><time>${esc(tagName(tagKey(e.t), tl, true))} ${uhr(e.t)}</time>${esc(e.name)}: ${esc(BYK[e.k]?.n || e.k)}${e.wartet ? '<span class="wartet">wartet</span>' : ""}</span><span class="mute">${f1(e.g / EINHEIT)}</span></li>`).join("") || '<li class="mute">Keine Einträge.</li>';
+}
+
+// ===================== Siegerehrung (#siegerehrung) =====================
+const lieblings = (E, name) => { const z = {}; for (const e of E) if (e.name === name) z[e.k] = (z[e.k] || 0) + 1; const k = Object.entries(z).sort((a, b) => b[1] - a[1])[0]; return k ? BYK[k[0]]?.n || k[0] : null; };
+function siegDaten(E) {
+  const tl = tage(E), r = auswerten(E, "alle"), ab = abende(E), fakten = [];
+  const laeuft = tl.includes(heute());
+  if (!E.length) return { tl, r, ab, fakten, laeuft };
+  const g = anlass().ehrengast;
+  if (g) {
+    const s = r.find(x => x.name === g);
+    fakten.push([rolle().n, g, s ? `Platz ${r.indexOf(s) + 1} mit ${f1(s.h)} Bier, am liebsten ${lieblings(E, g)}` : "hat nichts eingetragen"]);
+  }
+  const sum = E.reduce((a, e) => a + e.g, 0);
+  fakten.push(["Zusammen", `${f1(sum / EINHEIT)} Bier`, `${plural(E.length, "Getränk", "Getränke")}, rechnerisch ${f1(sum / EINHEIT * 0.5)} Liter Bier`]);
+  const erster = E[0];
+  fakten.push(["Hat angefangen", erster.name, `${BYK[erster.k]?.n || erster.k}, ${tagName(tagKey(erster.t), tl)} um ${uhr(erster.t)}`]);
+  const spaet = E.reduce((b, e) => { const x = e.t - abendStart(e.t, tw()); return !b || x >= b.x ? { e, x } : b; }, null).e;
+  fakten.push(["Nachteule", spaet.name, `${BYK[spaet.k]?.n || spaet.k} um ${uhr(spaet.t)} (${tagName(tagKey(spaet.t), tl)}abend)`]);
+  const stunden = {};
+  for (const e of E) { const d = new Date(e.t); d.setMinutes(0, 0, 0); const k = d.getTime(); const st = stunden[k] || (stunden[k] = { g: 0, n: 0 }); st.g += e.g; st.n++; }
+  const [hk, hv] = Object.entries(stunden).sort((a, b) => b[1].g - a[1].g)[0];
+  fakten.push(["Stärkste Stunde", `${uhr(+hk)} bis ${uhr(+hk + 3600e3)}`, `${tagName(tagKey(+hk), tl)}: ${plural(hv.n, "Getränk", "Getränke")}, ${f1(hv.g / EINHEIT)} Bier`]);
+  let turbo = null; const proName = {};
+  for (const e of E) (proName[e.name] || (proName[e.name] = [])).push(e);
+  for (const [n, L] of Object.entries(proName)) {
+    let j = 0, sg = 0;
+    for (let i = 0; i < L.length; i++) { sg += L[i].g; while (L[i].t - L[j].t > 3600e3) { sg -= L[j].g; j++; } if (!turbo || sg > turbo.g + 1e-9) turbo = { n, g: sg, von: L[j].t, bis: L[i].t }; }
+  }
+  fakten.push(["Turbo-Stunde", turbo.n, `${f1(turbo.g / EINHEIT)} Bier innerhalb einer Stunde (${tagName(tagKey(turbo.von), tl, true)} ${uhr(turbo.von)} bis ${uhr(turbo.bis)})`]);
+  const runden = {};
+  for (const e of E) (runden[e.k + "|" + e.t] || (runden[e.k + "|" + e.t] = [])).push(e);
+  const gr = Object.values(runden).filter(x => x.length >= 3).sort((a, b) => b.length - a.length || a[0].t - b[0].t)[0];
+  if (gr) fakten.push(["Größte Runde", `${gr.length} × ${BYK[gr[0].k]?.n || gr[0].k}`, `${tagName(tagKey(gr[0].t), tl)} um ${uhr(gr[0].t)}`]);
+  let dh = null;
+  for (const x of r) for (const [tag, d] of Object.entries(x.tage)) if (!dh || d.bis - d.von > dh.sp) dh = { n: x.name, sp: d.bis - d.von, tag };
+  if (dh && dh.sp > 0) fakten.push(["Durchhalter", dh.n, `${f1(dh.sp / 3.6e6)} Stunden am Stück dabei (${tagName(dh.tag, tl)})`]);
+  const proK = {}; for (const e of E) proK[e.k] = (proK[e.k] || 0) + 1;
+  const [lk, ln] = Object.entries(proK).sort((a, b) => b[1] - a[1])[0];
+  fakten.push(["Meistbestellt", BYK[lk]?.n || lk, `${ln}× bestellt`]);
+  return { tl, r, ab, fakten, laeuft };
+}
+let siegKey = "";
+function renderSieg() {
+  const E = eintraege(), d = siegDaten(E), top = d.r.slice(0, 3);
+  $("siegevt").textContent = titel();
+  $("siegstand").textContent = !E.length ? "" : d.laeuft ? `Zwischenstand von ${uhr(Date.now())} Uhr, es wird noch getrunken` : `Endstand nach ${plural(d.tl.length, "Abend", "Abenden")}`;
+  $("teilen").disabled = !E.length;
+  const key = top.map(s => s.name + f1(s.h) + (bilder[s.name] || "").length).join("|") + anlass().ehrengast;
+  if (key !== siegKey) {   // nur neu zeichnen, wenn sich das Podium ändert (sonst startet die Animation neu)
+    siegKey = key;
+    const reihenfolge = [[1, top[1]], [0, top[0]], [2, top[2]]];
+    $("podium").innerHTML = E.length ? reihenfolge.map(([i, s]) => s ? `<div class="stufe p${i + 1}">${avatar(s.name, null, i === 0)}<b>${esc(s.name)}</b><small>${f1(s.h)} Bier${istGast(s.name) ? " · " + rolle().n : ""}</small><div class="sockel">${i + 1}</div></div>` : "<div></div>").join("")
+      : '<p class="mute leer" style="grid-column:1/-1">Noch nichts getrunken.</p>';
+  }
+  $("siegabendebox").hidden = !d.ab.length;
+  $("siegabende").innerHTML = d.ab.map(x => {
+    const r = auswerten(E, x.tag), dahinter = r.slice(1, 3).map(s => `${esc(s.name)} ${f1(s.h)}`).join(" · ");
+    return `<li><span class="tg">${esc(tagName(x.tag, d.tl))}</span>${avatar(x.sieger.name, null, !x.laeuft)}<span class="nm">${esc(x.sieger.name)}</span><span class="wert">${f1(x.sieger.h)}</span><small class="dahinter">${x.laeuft ? "führt gerade" : "Abendsieger"}${dahinter ? " · dahinter " + dahinter : ""}</small></li>`;
+  }).join("");
+  $("siegtitel").innerHTML = titelListe(d.r).map(([t, s, fn]) => `<div><b>${t}</b><span>${esc(s.name)}</span><br><small class="mute">${esc(fn(s))}</small></div>`).join("") || '<p class="mute">Noch keine.</p>';
+  $("fakten").innerHTML = d.fakten.map(([t, w, x]) => `<div><b>${esc(t)}</b><span class="big">${esc(w)}</span><small>${esc(x)}</small></div>`).join("") || '<p class="mute">Kommt, sobald getrunken wird.</p>';
+  $("siegliste").innerHTML = d.r.map((s, i) => `<div class="reihe${i === 0 ? " eins" : ""}"><span class="rang">${i + 1}</span>${avatar(s.name, null, i === 0)}<span class="nm">${esc(s.name)}${gastTag(s.name)}</span><span class="wert">${f1(s.h)} <small>Bier</small></span><div class="mix">${esc(mixText(s.gr))}</div></div>`).join("") || '<p class="mute">Noch niemand.</p>';
+}
+// Teilbares Bild 1080 × 1350 (passt in WhatsApp)
+async function siegBild() {
+  const E = eintraege(), d = siegDaten(E), W = 1080, H = 1350, c = document.createElement("canvas"); c.width = W; c.height = H;
+  const x = c.getContext("2d"), font = (w, px) => `${w} ${px}px "Arial Black", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`;
+  const kurz = (t, max) => { t = String(t); if (x.measureText(t).width <= max) return t; while (t.length > 1 && x.measureText(t + "…").width > max) t = t.slice(0, -1); return t + "…"; };
+  const tinte = "#1b1300";
+  x.fillStyle = "#ffc629"; x.fillRect(0, 0, W, H);
+  x.fillStyle = tinte; x.textBaseline = "alphabetic";
+  x.font = font(900, 100); x.fillText("Siegerehrung", 60, 150);
+  x.font = font(700, 40); x.fillText(kurz(`${titel()} · ${d.laeuft ? "Zwischenstand " + uhr(Date.now()) : plural(d.tl.length, "Abend", "Abende")}`, W - 120), 60, 212);
+  async function kopf(name, cx, cy, r) {
+    x.save(); x.beginPath(); x.arc(cx, cy, r, 0, Math.PI * 2); x.closePath();
+    const b = bilder[name];
+    if (b && BILD_OK.test(b)) { const img = new Image(); img.src = b; try { await img.decode(); } catch {} x.clip(); x.drawImage(img, cx - r, cy - r, 2 * r, 2 * r); }
+    else { x.fillStyle = `hsl(${hue(name)} 85% 62%)`; x.fill(); x.fillStyle = tinte; x.font = font(900, Math.round(r * 0.8)); x.textAlign = "center"; x.textBaseline = "middle"; x.fillText(initialen(name), cx, cy + r * 0.05); }
+    x.restore();
+    x.lineWidth = Math.max(6, r * 0.08); x.strokeStyle = tinte; x.beginPath(); x.arc(cx, cy, r, 0, Math.PI * 2); x.stroke();
+  }
+  function krone(cx, oben, w) {
+    const h = w * 0.55; x.beginPath();
+    x.moveTo(cx - w / 2, oben + h); x.lineTo(cx - w / 2 - w * 0.05, oben + h * 0.2); x.lineTo(cx - w / 4, oben + h * 0.55); x.lineTo(cx, oben);
+    x.lineTo(cx + w / 4, oben + h * 0.55); x.lineTo(cx + w / 2 + w * 0.05, oben + h * 0.2); x.lineTo(cx + w / 2, oben + h); x.closePath();
+    x.fillStyle = "#ffe27a"; x.fill(); x.lineWidth = 6; x.lineJoin = "round"; x.strokeStyle = tinte; x.stroke();
+  }
+  const plaetze = [{ i: 1, cx: 200, r: 82, oben: 770 }, { i: 0, cx: 540, r: 110, oben: 690 }, { i: 2, cx: 880, r: 82, oben: 830 }], boden = 970;
+  for (const p of plaetze) {
+    const s = d.r[p.i]; if (!s) continue;
+    const ay = p.oben - 120 - p.r;
+    await kopf(s.name, p.cx, ay, p.r);
+    if (p.i === 0) krone(p.cx, ay - p.r - 62, 120);
+    x.fillStyle = tinte; x.textAlign = "center"; x.textBaseline = "alphabetic";
+    x.font = font(900, p.i === 0 ? 48 : 38); x.fillText(kurz(s.name, 300), p.cx, p.oben - 60);
+    x.font = font(700, 30); x.fillText(`${f1(s.h)} Bier`, p.cx, p.oben - 20);
+    x.fillStyle = p.i === 0 ? tinte : "#fff8e1"; x.fillRect(p.cx - 150, p.oben, 300, boden - p.oben);
+    x.lineWidth = 6; x.strokeStyle = tinte; x.strokeRect(p.cx - 150, p.oben, 300, boden - p.oben);
+    x.fillStyle = p.i === 0 ? "#ffc629" : tinte; x.font = font(900, 90); x.fillText(String(p.i + 1), p.cx, p.oben + 100);
+  }
+  x.fillStyle = tinte; x.fillRect(40, boden, W - 80, 10);
+  const zeilen = [...d.ab.map(a => [tagName(a.tag, d.tl), `${a.sieger.name} (${f1(a.sieger.h)} Bier${a.laeuft ? ", führt" : ""})`]),
+    ...titelListe(d.r).slice(0, 3).map(([t, s, fn]) => [t, `${s.name} (${fn(s)})`]),
+    ...d.fakten.filter(f => ["Turbo-Stunde", "Nachteule", "Größte Runde"].includes(f[0])).map(f => [f[0], f[1]])].slice(0, 6);
+  x.fillStyle = "#fff8e1"; x.fillRect(40, 1010, W - 80, 290); x.strokeRect(40, 1010, W - 80, 290);
+  x.textAlign = "left";
+  zeilen.forEach(([a, b], i) => {
+    const y = 1062 + i * 44;
+    x.fillStyle = "#5c4a10"; x.font = font(700, 30); x.fillText(kurz(a, 300), 70, y);
+    x.fillStyle = tinte; x.font = font(900, 30); x.fillText(kurz(b, W - 450), 380, y);
+  });
+  x.textAlign = "right"; x.fillStyle = tinte; x.font = font(700, 26); x.fillText("Der Deckel", W - 50, H - 18);
+  return new Promise(res => c.toBlob(res, "image/png"));
+}
+async function teilen() {
+  $("teilen").disabled = true; $("teilen").textContent = "Wird gemalt …";
+  try {
+    const blob = await siegBild(), datei = new File([blob], "siegerehrung.png", { type: "image/png" });
+    if (navigator.canShare && navigator.canShare({ files: [datei] })) {
+      try { await navigator.share({ files: [datei], title: "Siegerehrung" }); return; }
+      catch (f) { if (f.name === "AbortError") return; }
+    }
+    const url = URL.createObjectURL(blob);
+    $("siegbild").src = url; $("siegbildladen").href = url; $("bildbox").hidden = false;
+    $("bildbox").scrollIntoView({ behavior: "smooth", block: "start" });
+  } catch { toast("Das Bild ließ sich nicht erzeugen."); }
+  finally { $("teilen").disabled = false; $("teilen").textContent = "Bild teilen"; }
 }
 
 // ===================== Fernseher: Rennen =====================
@@ -843,13 +993,15 @@ function render() {
   if (ansicht === "tv") renderTV();
   else if (ansicht === "admin") renderAdmin(false);
   else if (ansicht === "verlauf") renderVerlauf();
+  else if (ansicht === "sieg") renderSieg();
   else renderHandy();
   renderNetz();
 }
 function route() {
   const h = location.hash;
-  ansicht = h === "#tafel" ? "tv" : h === "#admin" ? "admin" : h === "#verlauf" ? "verlauf" : "handy";
-  $("eingabe").hidden = ansicht !== "handy"; $("tv").hidden = ansicht !== "tv"; $("admin").hidden = ansicht !== "admin"; $("alle").hidden = ansicht !== "verlauf";
+  ansicht = h === "#tafel" ? "tv" : h === "#admin" ? "admin" : h === "#verlauf" ? "verlauf" : h === "#siegerehrung" ? "sieg" : "handy";
+  $("eingabe").hidden = ansicht !== "handy"; $("tv").hidden = ansicht !== "tv"; $("admin").hidden = ansicht !== "admin"; $("alle").hidden = ansicht !== "verlauf"; $("sieg").hidden = ansicht !== "sieg";
+  if (ansicht === "sieg") { siegKey = ""; $("bildbox").hidden = true; }   // Podium beim Öffnen neu enthüllen
   document.body.classList.toggle("tv", ansicht === "tv");
   clearInterval(tv.simT); clearInterval(tv.rotT);
   if (ansicht === "tv") {
@@ -864,14 +1016,17 @@ function route() {
 
 // ----- Ereignisse: Handy -----
 $("karte").addEventListener("click", e => { const b = e.target.closest(".opt"); if (b) trinken(b.dataset.k, b); });
-$("namen").addEventListener("click", e => { const b = e.target.closest(".chip"); if (b) waehle(b.dataset.n); });
-$("neuform").addEventListener("submit", e => {
+$("namen").addEventListener("click", e => { const b = e.target.closest(".chip"); if (b) nameAntippen(b.dataset.n); });
+$("nameja").addEventListener("click", () => { if (wahlWartet) waehle(wahlWartet, true); });
+$("namenein").addEventListener("click", () => { wahlWartet = null; $("namewarnung").hidden = true; });
+$("neuform").addEventListener("submit", async e => {
   e.preventDefault();
   const eingabe = normName($("neuname").value); if (!eingabe) return;
   const n = namenListe(eintraege()).find(x => x.toLowerCase() === eingabe.toLowerCase()) || eingabe;   // "tom" = "Tom"
   if (!extraNamen.includes(n)) { extraNamen.push(n); ls.set(K("namen"), extraNamen); }
-  $("neuname").value = ""; waehle(n);
-  $("foto").scrollIntoView({ behavior: "smooth", block: "center" });
+  $("neuname").value = "";
+  await nameAntippen(n);
+  if (ich === n) $("foto").scrollIntoView({ behavior: "smooth", block: "center" });
 });
 $("datei").addEventListener("change", async e => {
   const f = e.target.files[0]; e.target.value = ""; if (!f || !ich) return;
@@ -919,6 +1074,7 @@ $("kopieren").addEventListener("click", async () => {
   catch { toast("Kopieren ging nicht. Link oben markieren und kopieren."); }
 });
 
+$("teilen").addEventListener("click", teilen);
 $("vName").addEventListener("change", e => { vf.name = e.target.value; renderVerlauf(); });
 $("vTag").addEventListener("change", e => { vf.tag = e.target.value; renderVerlauf(); });
 

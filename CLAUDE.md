@@ -8,8 +8,8 @@ Sprache in Code, UI und Commits: **Deutsch**. Fast nur auf dem Smartphone benutz
 
 | Datei | Inhalt |
 |---|---|
-| `index.html` | Aufbau und CSS aller Ansichten: Handy (`#eingabe`), Fernseher (`#tv`, Hash `#tafel`), Admin (`#admin`), Alle Einträge (`#alle`, Hash `#verlauf`) |
-| `app.js` | gesamte Logik: Getränke (`DRINKS`), Ehrengast-Rollen (`ROLLEN`), Offline-Warteschlange (`queue`, `sync`, `laden`), Wertung je Abend (`tagKey`, `auswerten`, `abende`), Rennen (`renderTV`), Admin, eigener QR-Encoder (`QR`), Comic-Filter (`comicBild`), Demo-Modus (`DEMO_API`) |
+| `index.html` | Aufbau und CSS aller Ansichten: Handy (`#eingabe`), Fernseher (`#tv`, Hash `#tafel`), Admin (`#admin`), Alle Einträge (`#alle`, Hash `#verlauf`), Siegerehrung (`#sieg`, Hash `#siegerehrung`) |
+| `app.js` | gesamte Logik: Getränke (`DRINKS`), Ehrengast-Rollen (`ROLLEN`), Offline-Warteschlange (`queue`, `sync`, `laden`), Wertung je Abend (`tagKey`, `auswerten`, `abende`), Rennen (`renderTV`), Siegerehrung (`siegDaten`, `siegBild`), Namensschutz (`nameAntippen`), Admin, eigener QR-Encoder (`QR`), Comic-Filter (`comicBild`), Demo-Modus (`DEMO_API`) |
 | `config.js` | Supabase-URL und **anon**-Key (öffentlich gedacht). Nie den service_role-Key eintragen |
 | `sw.js` | Service Worker: Netz zuerst, sonst Cache. Bei Änderungen an der Dateiliste `CACHE` hochzählen |
 | `sql/schema.sql` | Datenbank, idempotent. Änderungen hier **und** per Migration auf Supabase einspielen |
@@ -21,7 +21,8 @@ Sprache in Code, UI und Commits: **Deutsch**. Fast nur auf dem Smartphone benutz
 - RLS an, keine Policies, keine Rechte für anon: Zugriff nur über RPC-Funktionen (`stand`, `bilder`, `sync`,
   `bild_setzen`, `admin_*`). Die Supabase-Warnungen „SECURITY DEFINER executable by anon“ sind gewollt.
 - `sync` nimmt Stapel von `{t:"neu"|"weg"|"name", cid, …}`. `cid` ist eindeutig, Wiederholungen sind harmlos.
-  `name` meldet einen Namen an, sobald jemand ihn auf seinem Handy wählt.
+  `name` meldet einen Namen an, sobald jemand ihn auf seinem Handy wählt (`ueber: true` übernimmt ihn von einem anderen Handy).
+  `name_pruefen` sagt dem Handy vorher, ob der Name schon woanders läuft (ohne Geräte-Kennungen zu verraten).
 - Anlass = Kennung in `?e=…` (Standard `jga`). Neue Anlässe legt der Admin über `admin_anlass_anlegen` an.
 
 ## Testen

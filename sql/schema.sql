@@ -131,7 +131,8 @@ $$;
 
 -- Nimmt einen Stapel von Änderungen vom Handy an (auch nach langer Zeit ohne Netz).
 -- p_ops: [{"t":"neu","cid":"…","name":"Tom","k":"bier_gross","g":19.7,"zeit":"2026-12-12T21:14:00Z"},
---         {"t":"weg","cid":"…"}, {"t":"name","cid":"…","name":"Klaus"}]   (name = Namen anmelden)
+--         {"t":"weg","cid":"…"}, {"t":"name","cid":"…","name":"Klaus","ueber":false}]
+--         name = Namen anmelden; ueber = true übernimmt einen Namen, den bisher ein anderes Handy hatte
 -- Kaputte Einzelteile werden übersprungen, damit der Rest durchgeht. Doppelt gesendete zählen einmal.
 create or replace function sync(p_event text, p_geraet uuid, p_ops jsonb) returns integer
 language plpgsql security definer set search_path = public as $$
@@ -169,7 +170,8 @@ begin
       elsif op->>'t' = 'name' then
         insert into teilnehmer (event, name, geraet)
         values (p_event, name_aufloesen(p_event, name_norm(op->>'name')), p_geraet)
-        on conflict (event, name) do nothing;
+        on conflict (event, name) do update set geraet = excluded.geraet
+          where coalesce((op->>'ueber')::boolean, false);
         n := n + 1;
       end if;
     exception when others then
@@ -191,6 +193,21 @@ begin
     where teilnehmer.geraet = excluded.geraet or teilnehmer.bild is null;
   return found;
 end $$;
+
+-- Ist der Name schon auf einem anderen Handy angemeldet? Verrät keine Geräte-Kennungen.
+-- status: frei | meins | anderes (dann mit zuletzt = letzter Eintrag von dort, in ms)
+create or replace function name_pruefen(p_event text, p_name text, p_geraet uuid) returns jsonb
+language sql stable security definer set search_path = public as $$
+  with n as (select name_aufloesen(p_event, name_norm(p_name)) as name),
+       t as (select t.geraet from teilnehmer t, n where t.event = p_event and t.name = n.name)
+  select case
+    when not exists (select 1 from t) then jsonb_build_object('status', 'frei')
+    when (select geraet from t) = p_geraet then jsonb_build_object('status', 'meins')
+    else jsonb_build_object('status', 'anderes', 'zuletzt',
+      (select (extract(epoch from max(e.erstellt)) * 1000)::bigint
+         from eintraege e, n where e.event = p_event and e.name = n.name and e.geraet = (select geraet from t)))
+  end
+$$;
 
 -- ===================== Admin =====================
 -- Der erste, der einen Code festlegt, ist Admin. Zurücksetzen im SQL-Editor:
@@ -355,7 +372,7 @@ revoke all on function name_norm(text), name_aufloesen(text, text), admin_ok(tex
   from public, anon, authenticated;
 
 revoke all on function
-  stand(text), bilder(text), sync(text, uuid, jsonb), bild_setzen(text, text, text, uuid),
+  stand(text), bilder(text), sync(text, uuid, jsonb), bild_setzen(text, text, text, uuid), name_pruefen(text, text, uuid),
   admin_status(), admin_festlegen(text), admin_pruefen(text), admin_code_aendern(text, text),
   admin_eintrag_loeschen(text, text, bigint), admin_umbenennen(text, text, text, text),
   admin_bild_loeschen(text, text, text), admin_anlass_setzen(text, text, text, text, text, integer),
@@ -363,7 +380,7 @@ revoke all on function
   from public;
 
 grant execute on function
-  stand(text), bilder(text), sync(text, uuid, jsonb), bild_setzen(text, text, text, uuid),
+  stand(text), bilder(text), sync(text, uuid, jsonb), bild_setzen(text, text, text, uuid), name_pruefen(text, text, uuid),
   admin_status(), admin_festlegen(text), admin_pruefen(text), admin_code_aendern(text, text),
   admin_eintrag_loeschen(text, text, bigint), admin_umbenennen(text, text, text, text),
   admin_bild_loeschen(text, text, text), admin_anlass_setzen(text, text, text, text, text, integer),

@@ -92,6 +92,8 @@ button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible,la
 .neu input,.zeile input,.zeile select,.formular input,.formular select{flex:1;font-size:16px;min-height:44px;padding:8px 12px;border:2px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)}
 .foto{display:flex;gap:16px;align-items:center}
 .foto h2{margin-bottom:4px}
+.warnung{margin-top:12px;padding:12px 14px;border:3px solid var(--acc);border-radius:12px;background:var(--card)}
+.warnung p{margin:0 0 10px;font-weight:600}
 .foto .av{--s:96px}
 #fotoav{flex:none;line-height:0}
 .foto p{margin:4px 0 10px}
@@ -132,6 +134,10 @@ button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible,la
     <p class="mute" style="margin:-4px 0 12px">Einmal antippen, dein Handy merkt sich das.</p>
     <div class="chips" id="namen"></div>
     <form class="neu" id="neuform"><input id="neuname" maxlength="24" placeholder="Neu hier? Dein Name" autocomplete="off" aria-label="Neuer Name"><button class="knopf">Los</button></form>
+    <div class="warnung" id="namewarnung" role="alert" hidden>
+      <p id="namewarntext"></p>
+      <div class="knoepfe"><button class="knopf" id="nameja">Ja, das bin ich</button><button class="knopf hell" id="namenein">Nein, zurück</button></div>
+    </div>
     <button class="knopf hell" id="werzu" hidden style="margin-top:10px">Abbrechen</button>
   </div>
   <div class="foto" id="foto" hidden>
@@ -230,6 +236,7 @@ details summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;alig
   <div id="rangliste"><p class="mute">Lade …</p></div>
   <div class="titel" id="titel"></div>
   <p class="mute" id="stand" style="margin:12px 0 0"></p>
+  <a class="knopf hell" href="#siegerehrung" style="margin-top:12px;width:100%">Siegerehrung</a>
 </section>
 <section class="box" id="siegerbox" hidden>
   <h2>Abendsieger</h2>
@@ -352,7 +359,7 @@ body.tv{--bg:#14110a;--ink:#fff3cf;--card:#211b0f;--line:#ffd24a;--mute:#c2ab74;
 <div id="banner" role="status"></div>
 <div class="tvnav">
   <button data-modus="auto">Automatisch</button><button data-modus="heute">Heute</button><button data-modus="alle">Wochenende</button>
-  <button id="vollbild">Vollbild</button><a href="#">Zur Eingabe</a>
+  <button id="vollbild">Vollbild</button><a href="#siegerehrung">Siegerehrung</a><a href="#">Zur Eingabe</a>
 </div>
 <div id="ticker"></div>
 </div>
@@ -395,7 +402,7 @@ body.tv{--bg:#14110a;--ink:#fff3cf;--card:#211b0f;--line:#ffd24a;--mute:#c2ab74;
         <div>
           <p class="mute" style="margin:0">Für <b id="admintitel"></b>. Diesen Link oder den QR-Code an alle schicken.</p>
           <p class="link" id="adminlink"></p>
-          <div class="knoepfe"><button class="knopf" id="adminkopieren">Link kopieren</button><a class="knopf hell" id="admintv" href="#tafel">Fernseher öffnen</a></div>
+          <div class="knoepfe"><button class="knopf" id="adminkopieren">Link kopieren</button><a class="knopf hell" id="admintv" href="#tafel">Fernseher öffnen</a><a class="knopf hell" href="#siegerehrung">Siegerehrung</a></div>
         </div>
       </div>
     </section>
@@ -437,6 +444,58 @@ body.tv{--bg:#14110a;--ink:#fff3cf;--card:#211b0f;--line:#ffd24a;--mute:#c2ab74;
     </section>
     <button class="knopf hell" id="adminraus">Abmelden</button>
   </div>
+</div>
+</div>
+
+<!-- ===================== Siegerehrung ===================== -->
+<div id="sieg" hidden>
+<style>
+.podium{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:end;gap:clamp(8px,2vw,20px);max-width:880px;margin:clamp(48px,11vw,72px) auto 0;padding:0 4px;border-bottom:6px solid var(--line)}
+.stufe{display:flex;flex-direction:column;align-items:center;text-align:center;animation:aufstieg .9s cubic-bezier(.2,1.3,.4,1) both}
+.stufe.p1{animation-delay:2.2s}.stufe.p2{animation-delay:1.2s}.stufe.p3{animation-delay:.3s}
+@keyframes aufstieg{from{opacity:0;transform:translateY(70px)}}
+.stufe .av{--s:clamp(64px,16vw,110px);margin-bottom:10px}
+.stufe.p1 .av{--s:clamp(84px,22vw,150px)}
+.stufe b{font:900 clamp(17px,3.6vw,30px)/1.1 var(--schwer);overflow-wrap:anywhere}
+.stufe small{color:var(--mute);font-size:15px;margin:2px 0 10px}
+.sockel{width:100%;display:grid;place-items:start center;padding-top:12px;border:3px solid var(--line);border-bottom:0;border-radius:12px 12px 0 0;background:var(--card);font:900 clamp(32px,7vw,60px)/1 var(--schwer)}
+.p1 .sockel{height:clamp(120px,24vw,200px);background:var(--ink);color:var(--fill)}
+.p2 .sockel{height:clamp(90px,17vw,145px)}
+.p3 .sockel{height:clamp(64px,12vw,100px)}
+.siegstand{margin:4px 0 0;font-weight:700}
+.siegkopf{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:4px 0 18px}
+.siegkopf h1{font-size:clamp(36px,8vw,64px)}
+.zwei{display:grid;gap:18px;margin-top:22px}
+@media(min-width:900px){.zwei{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}}
+.fakten{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
+.fakten div{border:2px solid var(--line);border-radius:12px;padding:12px 14px}
+.fakten b{display:block;font-size:13px;color:var(--mute)}
+.fakten .big{display:block;font-size:24px;margin:4px 0;overflow-wrap:anywhere}
+.fakten small{color:var(--mute);font-size:14px}
+.sieger small.dahinter{grid-column:3/5;margin-top:-6px;color:var(--mute);font-size:13px}
+.bildbox img{display:block;width:100%;max-width:420px;border:3px solid var(--line);border-radius:12px;margin:12px 0}
+.leer{padding:40px 0;text-align:center}
+</style>
+<div class="wrap">
+  <div class="siegkopf">
+    <div><span class="evt" id="siegevt">JGA</span><h1>Siegerehrung</h1><p class="siegstand" id="siegstand"></p></div>
+    <div class="knoepfe"><button class="knopf" id="teilen">Bild teilen</button><a class="knopf hell" href="#">Zurück</a></div>
+  </div>
+  <section class="box bildbox" id="bildbox" hidden>
+    <p style="margin:0">Teilen geht hier nicht direkt. Bild lange drücken oder mit der rechten Maustaste speichern, dann in die Gruppe schicken.</p>
+    <img id="siegbild" alt="Siegerehrung als Bild">
+    <a class="knopf hell" id="siegbildladen" download="siegerehrung.png" href="#">Bild herunterladen</a>
+  </section>
+  <section class="box">
+    <h2>Wochenende gesamt</h2>
+    <div class="podium" id="podium"></div>
+  </section>
+  <div class="zwei">
+    <section class="box" id="siegabendebox"><h2>Abendsieger</h2><ul class="sieger" id="siegabende"></ul></section>
+    <section class="box"><h2>Titel</h2><div class="titel" id="siegtitel" style="margin-top:0"></div></section>
+  </div>
+  <section class="box" style="margin-top:18px"><h2>Rekorde und Kurioses</h2><div class="fakten" id="fakten"></div></section>
+  <section class="box"><h2>Alle Plätze</h2><div id="siegliste"></div></section>
 </div>
 </div>
 
