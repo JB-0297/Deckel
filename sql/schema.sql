@@ -20,12 +20,12 @@ create index if not exists eintraege_event_idx on eintraege (event, erstellt);
 create index if not exists eintraege_geraet_idx on eintraege (geraet, eingetragen);
 create index if not exists eintraege_eingang_idx on eintraege (event, eingetragen);
 
--- Comic-Bilder (im Browser gezeichnet, ca. 20–40 KB)
+-- Angemeldete Namen, optional mit Comic-Bild (im Browser gezeichnet, ca. 20–40 KB)
 create table if not exists teilnehmer (
   event        text        not null,
   name         text        not null check (char_length(name) between 1 and 24),
-  bild         text        not null check (char_length(bild) < 150000 and bild ~ '^data:image/jpeg;base64,[A-Za-z0-9+/=]+$'),
-  geraet       uuid        not null,   -- nur dieses Handy darf das Bild ersetzen (der Admin darf es löschen)
+  bild         text        check (char_length(bild) < 150000 and bild ~ '^data:image/jpeg;base64,[A-Za-z0-9+/=]+$'),
+  geraet       uuid        not null,   -- Handy, das den Namen angemeldet bzw. das Bild hochgeladen hat
   aktualisiert timestamptz not null default now(),
   primary key (event, name)
 );
@@ -46,6 +46,8 @@ do $$ begin
 end $$;
 alter table anlaesse add column if not exists rolle text not null default 'braeutigam' check (rolle in ('braeutigam', 'geburtstag'));
 drop function if exists admin_anlass_setzen(text, text, text, text, integer);
+alter table anlaesse add column if not exists angelegt timestamptz not null default now();
+alter table teilnehmer alter column bild drop not null;   -- Namen gibt es jetzt auch ohne Bild
 
 -- Umbenannte Namen: Handys, die noch den alten Namen nutzen, landen automatisch beim neuen
 create table if not exists aliase (
@@ -115,20 +117,21 @@ language sql stable security definer set search_path = public as $$
            from anlaesse where event = p_event),
     'al', coalesce((select jsonb_agg(jsonb_build_array(alt, neu)) from aliase where event = p_event), '[]'::jsonb),
     'b',  coalesce((select jsonb_agg(jsonb_build_array(name, (extract(epoch from aktualisiert) * 1000)::bigint))
-                    from teilnehmer where event = p_event), '[]'::jsonb)
+                    from teilnehmer where event = p_event and bild is not null), '[]'::jsonb),
+    'n',  coalesce((select jsonb_agg(name order by name) from teilnehmer where event = p_event), '[]'::jsonb)
   )
 $$;
 
 create or replace function bilder(p_event text) returns jsonb
 language sql stable security definer set search_path = public as $$
-  select coalesce(jsonb_agg(jsonb_build_array(name, bild)), '[]'::jsonb) from teilnehmer where event = p_event
+  select coalesce(jsonb_agg(jsonb_build_array(name, bild)), '[]'::jsonb) from teilnehmer where event = p_event and bild is not null
 $$;
 
 -- ===================== Schreiben =====================
 
 -- Nimmt einen Stapel von Änderungen vom Handy an (auch nach langer Zeit ohne Netz).
 -- p_ops: [{"t":"neu","cid":"…","name":"Tom","k":"bier_gross","g":19.7,"zeit":"2026-12-12T21:14:00Z"},
---         {"t":"weg","cid":"…"}]
+--         {"t":"weg","cid":"…"}, {"t":"name","cid":"…","name":"Klaus"}]   (name = Namen anmelden)
 -- Kaputte Einzelteile werden übersprungen, damit der Rest durchgeht. Doppelt gesendete zählen einmal.
 create or replace function sync(p_event text, p_geraet uuid, p_ops jsonb) returns integer
 language plpgsql security definer set search_path = public as $$
@@ -163,6 +166,11 @@ begin
       elsif op->>'t' = 'weg' then
         delete from eintraege where cid = (op->>'cid')::uuid and geraet = p_geraet;
         n := n + 1;
+      elsif op->>'t' = 'name' then
+        insert into teilnehmer (event, name, geraet)
+        values (p_event, name_aufloesen(p_event, name_norm(op->>'name')), p_geraet)
+        on conflict (event, name) do nothing;
+        n := n + 1;
       end if;
     exception when others then
       null;
@@ -171,7 +179,7 @@ begin
   return n;
 end $$;
 
--- Bild setzen: neu anlegen oder ersetzen, aber nur vom selben Handy
+-- Bild setzen: neu anlegen oder ersetzen, aber nur vom selben Handy (oder wenn es noch kein Bild gibt)
 create or replace function bild_setzen(p_event text, p_name text, p_bild text, p_geraet uuid) returns boolean
 language plpgsql security definer set search_path = public as $$
 declare v_name text := name_aufloesen(p_event, name_norm(p_name));
@@ -179,8 +187,8 @@ begin
   insert into teilnehmer (event, name, bild, geraet)
   values (p_event, v_name, p_bild, p_geraet)
   on conflict (event, name) do update
-    set bild = excluded.bild, aktualisiert = now()
-    where teilnehmer.geraet = excluded.geraet;
+    set bild = excluded.bild, geraet = excluded.geraet, aktualisiert = now()
+    where teilnehmer.geraet = excluded.geraet or teilnehmer.bild is null;
   return found;
 end $$;
 
@@ -254,7 +262,11 @@ begin
   get diagnostics n = row_count;
 
   if exists (select 1 from teilnehmer where event = p_event and name = v_neu) then
-    delete from teilnehmer where event = p_event and name = v_alt;          -- Bild des Ziels bleibt
+    update teilnehmer t set bild = a.bild, geraet = a.geraet, aktualisiert = now()   -- Ziel ohne Bild übernimmt das alte
+      from teilnehmer a
+      where t.event = p_event and t.name = v_neu and t.bild is null
+        and a.event = p_event and a.name = v_alt and a.bild is not null;
+    delete from teilnehmer where event = p_event and name = v_alt;          -- sonst bleibt das Bild des Ziels
   else
     update teilnehmer set name = v_neu, aktualisiert = now() where event = p_event and name = v_alt;
   end if;
@@ -275,7 +287,8 @@ language plpgsql security definer set search_path = public as $$
 declare n integer;
 begin
   if not admin_ok(p_code) then return jsonb_build_object('ok', false, 'fehler', 'Falscher Admin-Code'); end if;
-  delete from teilnehmer where event = p_event and name = name_norm(p_name);
+  update teilnehmer set bild = null, aktualisiert = now()
+    where event = p_event and name = name_norm(p_name) and bild is not null;   -- Name bleibt angemeldet
   get diagnostics n = row_count;
   return jsonb_build_object('ok', true, 'geloescht', n);
 end $$;
@@ -305,6 +318,37 @@ begin
   return jsonb_build_object('ok', true, 'eintraege', n);
 end $$;
 
+-- Alle Anlässe für die Übersicht im Admin (auch solche mit Einträgen, aber ohne Einstellungen)
+create or replace function admin_anlaesse(p_code text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+begin
+  if not admin_ok(p_code) then return jsonb_build_object('ok', false, 'fehler', 'Falscher Admin-Code'); end if;
+  return jsonb_build_object('ok', true, 'liste', coalesce((
+    select jsonb_agg(jsonb_build_object(
+             'event', x.event, 'titel', a.titel, 'ehrengast', a.ehrengast, 'rolle', a.rolle, 'anzahl', coalesce(s.n, 0),
+             'von', (extract(epoch from s.von) * 1000)::bigint, 'bis', (extract(epoch from s.bis) * 1000)::bigint)
+           order by coalesce(s.bis, a.angelegt) desc nulls last)
+    from (select event from anlaesse union select distinct event from eintraege) x
+    left join anlaesse a using (event)
+    left join (select event, count(*) as n, min(erstellt) as von, max(erstellt) as bis from eintraege group by event) s using (event)
+  ), '[]'::jsonb));
+end $$;
+
+-- Neuen Anlass anlegen; die Kennung (für den Link ?e=…) baut das Handy aus dem Titel
+create or replace function admin_anlass_anlegen(p_code text, p_event text, p_titel text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+begin
+  if not admin_ok(p_code) then return jsonb_build_object('ok', false, 'fehler', 'Falscher Admin-Code'); end if;
+  if p_event !~ '^[a-z0-9][a-z0-9-]{0,39}$' then
+    return jsonb_build_object('ok', false, 'fehler', 'Ungültige Kennung');
+  end if;
+  if exists (select 1 from anlaesse where event = p_event) or exists (select 1 from eintraege where event = p_event) then
+    return jsonb_build_object('ok', false, 'fehler', 'Diesen Anlass gibt es schon');
+  end if;
+  insert into anlaesse (event, titel) values (p_event, nullif(btrim(coalesce(p_titel, '')), ''));
+  return jsonb_build_object('ok', true, 'event', p_event);
+end $$;
+
 -- ===================== Rechte =====================
 
 revoke all on function name_norm(text), name_aufloesen(text, text), admin_ok(text)
@@ -315,7 +359,7 @@ revoke all on function
   admin_status(), admin_festlegen(text), admin_pruefen(text), admin_code_aendern(text, text),
   admin_eintrag_loeschen(text, text, bigint), admin_umbenennen(text, text, text, text),
   admin_bild_loeschen(text, text, text), admin_anlass_setzen(text, text, text, text, text, integer),
-  admin_anlass_loeschen(text, text)
+  admin_anlass_loeschen(text, text), admin_anlaesse(text), admin_anlass_anlegen(text, text, text)
   from public;
 
 grant execute on function
@@ -323,7 +367,7 @@ grant execute on function
   admin_status(), admin_festlegen(text), admin_pruefen(text), admin_code_aendern(text, text),
   admin_eintrag_loeschen(text, text, bigint), admin_umbenennen(text, text, text, text),
   admin_bild_loeschen(text, text, text), admin_anlass_setzen(text, text, text, text, text, integer),
-  admin_anlass_loeschen(text, text)
+  admin_anlass_loeschen(text, text), admin_anlaesse(text), admin_anlass_anlegen(text, text, text)
   to anon, authenticated;
 
 notify pgrst, 'reload schema';

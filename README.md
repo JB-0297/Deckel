@@ -12,12 +12,14 @@ Installiert wird nichts, es ist eine normale Webseite.
 
 | Adresse | Für wen | Was |
 |---|---|---|
-| `/` | alle am Handy | Name wählen, Comic-Foto, Bier/Mische/Shot antippen, Runde schmeißen, eigener Deckel, Tafel mit Reitern je Abend, Abendsieger, letzte 10 Einträge |
+| `/` | alle am Handy | Einmal Namen wählen (das Handy merkt ihn sich, „Nicht Tom?“ zum Wechseln), Comic-Foto, Bier/Mische/Shot antippen, Runde schmeißen (für andere eintragen), eigener Deckel, Tafel mit Reitern je Abend, Abendsieger, letzte 10 Einträge |
 | `#verlauf` | alle | alle Einträge, filterbar nach Name und Abend |
-| `#tafel` | Fernseher | Rennen mit Zoom auf die Spitze, Überholt-Banner, Runden-Banner, QR-Code zum Mitmachen, Ticker. Wechselt automatisch alle 30 s zwischen „Heute Abend“ und „Wochenende gesamt“ (unten rechts umstellbar), Vollbild, Bildschirm bleibt an |
-| `#admin` | Gastgeber | Titel, Ehrengast (Bräutigam oder Geburtstagskind), Tageswechsel; Namen umbenennen/zusammenlegen, Fotos und Einträge löschen, Admin-Code ändern, Anlass komplett löschen |
+| `#tafel` | Fernseher | Rennen mit Zoom auf die Spitze, Überholt-Banner, Runden-Banner, QR-Code zum Mitmachen, Ticker. Wechselt automatisch alle 30 s zwischen „Heute Abend“ und „Wochenende gesamt“; Knopf „Zum Wochenende →“ neben dem Titel. Am Laptop: Leertaste/Pfeiltasten wechseln, F = Vollbild, A = wieder automatisch. Unten rechts fest auf Heute/Wochenende stellbar. Bildschirm bleibt an |
+| `#admin` | Gastgeber | Link und QR-Code zum Verteilen; alle Anlässe im Überblick, neuen Anlass anlegen (eigener Link); Titel, Ehrengast (Bräutigam oder Geburtstagskind), Tageswechsel; Namen umbenennen/zusammenlegen, Fotos und Einträge löschen, Admin-Code ändern, Anlass komplett löschen |
 
-Mehrere Feiern trennen: `?e=jga-tom` an den Link hängen (auch `?e=jga-tom#tafel`). Ohne Angabe heißt der Anlass `jga`.
+**Mehrere Feiern:** Im Admin unter „Neuen Anlass anlegen“ einen Titel eingeben, z. B. „JGA Klaus“. Daraus wird ein eigener Link
+`…/Deckel/?e=jga-klaus` (Fernseher: `…/Deckel/?e=jga-klaus#tafel`). Alte Anlässe bleiben in der Übersicht erhalten.
+Ohne `?e=` landet man im Anlass `jga`.
 
 ## Getränke und Wertung
 

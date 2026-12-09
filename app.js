@@ -51,7 +51,7 @@ let extraNamen = ls.get(K("namen"), []);
 const meine = new Set(ls.get(K("meine"), []));       // Einträge, die dieses Handy angelegt hat
 let queue = ls.get(K("queue"), []);                    // noch nicht gesendete Änderungen
 let unterwegs = [];                                    // gesendet, aber noch nicht wieder geladen
-let srv = ls.get(K("stand"), null) || { e: [], a: null, al: [], b: [] };
+let srv = { e: [], a: null, al: [], b: [], n: [], ...(ls.get(K("stand"), null) || {}) };
 let standZeit = ls.get(K("standzeit"), 0);
 let bilder = ls.get(K("bilder"), {});
 let bildStand = ls.get(K("bildstand"), {});
@@ -60,7 +60,11 @@ let ansicht = "handy";
 let aliasCache = null;
 
 // ===================== Demo-Daten (nur ohne config.js) =====================
-const DEMOKEY = "deckel-demo6-" + EVENT;
+const DEMOPRE = "deckel-demo6-", DEMOKEY = DEMOPRE + EVENT, DEMOCODE = "deckel-democode";
+function demoEvents() {
+  const k = new Set(Object.keys(mem)); try { for (let i = 0; i < localStorage.length; i++) k.add(localStorage.key(i)); } catch {}
+  return [...k].filter(x => x && x.startsWith(DEMOPRE)).map(x => x.slice(DEMOPRE.length));
+}
 function abendStart(t, tw) { const d = new Date(t - tw * 3600e3); d.setHours(0, 0, 0, 0); return d.getTime() + tw * 3600e3; }
 function demoStart() {
   const jetzt = Date.now(), m = 60000, heuteStart = abendStart(jetzt, 6), vorabend = heuteStart - 24 * 3600e3 + 13 * 3600e3;
@@ -76,20 +80,21 @@ function demoStart() {
   const plan = gestern.concat(heute);
   return {
     e: plan.map(([name, k, t], i) => ({ id: i + 1, cid: uuid(), name, k, g: BYK[k].g, t, geraet: "demo" })).sort((a, b) => a.t - b.t),
-    a: { titel: "JGA Tom", ehrengast: "Tom", rolle: "braeutigam", tagwechsel: 6 }, al: [], b: {}, code: null, naechste: plan.length + 1,
+    a: { titel: "JGA Tom", ehrengast: "Tom", rolle: "braeutigam", tagwechsel: 6 }, al: [], b: {}, n: [...new Set(plan.map(x => x[0]))], naechste: plan.length + 1,
   };
 }
 function demoDaten() { let d = ls.get(DEMOKEY, null); if (!d) { d = demoStart(); ls.set(DEMOKEY, d); } return d; }
 const demoSpeichern = d => ls.set(DEMOKEY, d);
 const demoAlias = (d, n) => (d.al.find(x => x[0] === n) || [n, n])[1];
 const DEMO_API = {
-  stand() { const d = demoDaten(); return { e: d.e.map(x => [x.id, x.cid, x.name, x.k, x.g, x.t]), a: d.a, al: d.al, b: Object.entries(d.b).map(([n, v]) => [n, v.t]) }; },
+  stand() { const d = demoDaten(); return { e: d.e.map(x => [x.id, x.cid, x.name, x.k, x.g, x.t]), a: d.a, al: d.al, b: Object.entries(d.b).map(([n, v]) => [n, v.t]), n: [...new Set([...(d.n || []), ...Object.keys(d.b)])].sort() }; },
   bilder() { return Object.entries(demoDaten().b).map(([n, v]) => [n, v.bild]); },
   sync(ops) {
     const d = demoDaten();
     for (const o of ops) {
       if (o.t === "neu" && !d.e.some(x => x.cid === o.cid)) d.e.push({ id: d.naechste++, cid: o.cid, name: demoAlias(d, normName(o.name)), k: o.k, g: o.g, t: Math.min(Date.now(), o.zeit), geraet: GERAET });
       if (o.t === "weg") d.e = d.e.filter(x => !(x.cid === o.cid && x.geraet === GERAET));
+      if (o.t === "name") { const nm = demoAlias(d, normName(o.name)); d.n = d.n || []; if (nm && !d.n.includes(nm)) d.n.push(nm); }
     }
     d.e.sort((a, b) => a.t - b.t); demoSpeichern(d); return ops.length;
   },
@@ -99,17 +104,27 @@ const DEMO_API = {
     d.b[name] = { bild, t: Date.now(), geraet: GERAET }; demoSpeichern(d); return true;
   },
   admin(fn, a) {
-    const d = demoDaten();
-    if (fn === "admin_status") return d.code ? "gesetzt" : "offen";
-    if (fn === "admin_festlegen") { if ((a.p_code || "").length < 6) throw new Error("Der Code braucht mindestens 6 Zeichen."); if (d.code) return false; d.code = a.p_code; demoSpeichern(d); return true; }
-    if (fn === "admin_pruefen") return !!d.code && a.p_code === d.code;
-    if (!d.code || a.p_code !== d.code) return { ok: false, fehler: "Falscher Admin-Code" };
+    const d = demoDaten(), code = ls.get(DEMOCODE, null);
+    if (fn === "admin_status") return code ? "gesetzt" : "offen";
+    if (fn === "admin_festlegen") { if ((a.p_code || "").length < 6) throw new Error("Der Code braucht mindestens 6 Zeichen."); if (code) return false; ls.set(DEMOCODE, a.p_code); return true; }
+    if (fn === "admin_pruefen") return !!code && a.p_code === code;
+    if (!code || a.p_code !== code) return { ok: false, fehler: "Falscher Admin-Code" };
     let antwort = { ok: true };
-    if (fn === "admin_code_aendern") { if ((a.p_neu || "").length < 6) return { ok: false, fehler: "Der neue Code braucht mindestens 6 Zeichen." }; d.code = a.p_neu; }
+    if (fn === "admin_code_aendern") { if ((a.p_neu || "").length < 6) return { ok: false, fehler: "Der neue Code braucht mindestens 6 Zeichen." }; ls.set(DEMOCODE, a.p_neu); }
+    if (fn === "admin_anlaesse") {
+      demoSpeichern(d);
+      return { ok: true, liste: demoEvents().map(ev => { const x = ls.get(DEMOPRE + ev, { e: [], a: null }), t = x.e.map(y => y.t); return { event: ev, titel: x.a?.titel || null, anzahl: x.e.length, von: t.length ? Math.min(...t) : null, bis: t.length ? Math.max(...t) : null }; }).sort((p, q) => (q.bis || 0) - (p.bis || 0)) };
+    }
+    if (fn === "admin_anlass_anlegen") {
+      if (!/^[a-z0-9][a-z0-9-]{0,39}$/.test(a.p_event)) return { ok: false, fehler: "Ungültige Kennung" };
+      if (demoEvents().includes(a.p_event)) return { ok: false, fehler: "Diesen Anlass gibt es schon" };
+      ls.set(DEMOPRE + a.p_event, { e: [], a: { titel: String(a.p_titel || "").trim() || null, ehrengast: null, rolle: "braeutigam", tagwechsel: 6 }, al: [], b: {}, n: [], naechste: 1 });
+      return { ok: true, event: a.p_event };
+    }
     if (fn === "admin_eintrag_loeschen") { const vor = d.e.length; d.e = d.e.filter(x => x.id !== a.p_id); antwort.geloescht = vor - d.e.length; }
-    if (fn === "admin_bild_loeschen") delete d.b[normName(a.p_name)];
+    if (fn === "admin_bild_loeschen") { const nm = normName(a.p_name); d.n = [...new Set([...(d.n || []), nm])]; delete d.b[nm]; }
     if (fn === "admin_anlass_setzen") d.a = { titel: String(a.p_titel || "").trim() || null, ehrengast: normName(a.p_ehrengast) || null, rolle: ROLLEN[a.p_rolle] ? a.p_rolle : "braeutigam", tagwechsel: a.p_tagwechsel ?? 6 };
-    if (fn === "admin_anlass_loeschen") { antwort.eintraege = d.e.length; d.e = []; d.b = {}; d.a = null; d.al = []; }
+    if (fn === "admin_anlass_loeschen") { antwort.eintraege = d.e.length; d.e = []; d.b = {}; d.a = null; d.al = []; d.n = []; }
     if (fn === "admin_umbenennen") {
       const alt = normName(a.p_alt), neu = normName(a.p_neu);
       if (!neu) return { ok: false, fehler: "Der neue Name braucht 1 bis 24 Zeichen." };
@@ -118,6 +133,7 @@ const DEMO_API = {
       let n = 0; d.e.forEach(x => { if (x.name === alt) { x.name = neu; n++; } });
       if (d.b[alt]) { if (!d.b[neu]) d.b[neu] = { ...d.b[alt], t: Date.now() }; delete d.b[alt]; }
       if (d.a && d.a.ehrengast === alt) d.a.ehrengast = neu;
+      d.n = [...new Set((d.n || []).map(x => (x === alt ? neu : x)))];
       d.al = d.al.filter(x => x[0] !== neu).map(x => [x[0], x[1] === alt ? neu : x[1]]).filter(x => x[0] !== alt);
       d.al.push([alt, neu]); d.al = d.al.filter(x => x[0] !== x[1]);
       antwort = { ok: true, verschoben: n, zusammengelegt: vorhanden };
@@ -155,7 +171,7 @@ const rolle = () => ROLLEN[anlass().rolle];
 // Server-Stand + eigene, noch wartende Änderungen
 function eintraege() {
   const weg = new Set(), neu = [], wartend = new Set(queue.filter(o => o.t === "neu").map(o => o.cid));
-  for (const o of unterwegs.concat(queue)) (o.t === "weg" ? weg.add(o.cid) : neu.push(o));
+  for (const o of unterwegs.concat(queue)) { if (o.t === "weg") weg.add(o.cid); else if (o.t === "neu") neu.push(o); }
   const out = [], da = new Set();
   for (const [id, cid, name, k, g, t] of srv.e) { da.add(cid); if (!weg.has(cid)) out.push({ id, cid, name, k, g: Number(g), t: Number(t) }); }
   for (const o of neu) {
@@ -217,7 +233,7 @@ function titelListe(r) {
   ].filter(t => t[1]);
 }
 function namenListe(E) {
-  const s = new Set([...E.map(e => e.name), ...extraNamen.map(aufloesen), ...Object.keys(bilder)]);
+  const s = new Set([...E.map(e => e.name), ...(srv.n || []), ...queue.filter(o => o.t === "name").map(o => aufloesen(normName(o.name))), ...extraNamen.map(aufloesen), ...Object.keys(bilder)]);
   if (anlass().ehrengast) s.add(anlass().ehrengast);
   if (ich) s.add(ich);
   return [...s].sort((a, b) => a.localeCompare(b, "de"));
@@ -271,6 +287,10 @@ function aliasePruefen() {
   if (ich && al[ich]) { const alt = ich; ich = al[ich]; ls.set(K("ich"), ich); toast(`Aus „${alt}“ wurde „${ich}“.`); }
   if (extraNamen.some(n => al[n])) { extraNamen = [...new Set(extraNamen.map(n => al[n] || n))]; ls.set(K("namen"), extraNamen); }
 }
+// Wer schon einen Namen gewählt hat, ist auch beim Server angemeldet (z. B. nach "Anlass löschen" oder alter Version)
+function anmeldungPruefen() {
+  if (ich && !srv.n.includes(ich) && !queue.some(o => o.t === "name" && o.name === ich)) { queue.push({ t: "name", cid: uuid(), name: ich }); queueSpeichern(); }
+}
 async function bilderPruefen() {
   const st = Object.fromEntries(srv.b);
   const anders = Object.keys(st).length !== Object.keys(bildStand).length || Object.entries(st).some(([n, t]) => bildStand[n] !== t);
@@ -286,11 +306,12 @@ function laden() {
     const vorher = unterwegs.slice();
     try {
       const s = await api.stand();
-      srv = { e: Array.isArray(s?.e) ? s.e : [], a: s?.a || null, al: Array.isArray(s?.al) ? s.al : [], b: Array.isArray(s?.b) ? s.b : [] };
+      srv = { e: Array.isArray(s?.e) ? s.e : [], a: s?.a || null, al: Array.isArray(s?.al) ? s.al : [], b: Array.isArray(s?.b) ? s.b : [], n: Array.isArray(s?.n) ? s.n : [] };
       aliasCache = null; standZeit = Date.now(); netz = "ok";
       ls.set(K("stand"), srv); ls.set(K("standzeit"), standZeit);
       unterwegs = unterwegs.filter(o => !vorher.includes(o));
       aliasePruefen();
+      anmeldungPruefen();
       await bilderPruefen();
     } catch { netz = "aus"; }
     finally { ladenLaeuft = null; }
@@ -438,7 +459,7 @@ async function comicBild(file) {
 }
 
 // ===================== Handy =====================
-let handyPeriode = null;
+let handyPeriode = null, werOffen = false, fotoMeldung = "";
 const runde = { offen: false, k: null, namen: new Set() };
 function periodeWahl(wahl, E) {
   const tl = tage(E);
@@ -454,9 +475,17 @@ function renderHandy() {
   const E = eintraege(), tl = tage(E), h = heute(), namen = namenListe(E), rAlle = auswerten(E, "alle"), siege = siegeZaehlen(E);
   $("evt").textContent = titel();
   $("wechseltext").textContent = `${tw()} Uhr`;
-  $("namen").innerHTML = namen.map(n => `<button class="chip" data-n="${esc(n)}" aria-pressed="${n === ich}">${avatar(n, null, false)}<span>${esc(n)}</span></button>`).join("") || '<span class="mute">Noch niemand da. Trag dich ein:</span>';
-  $("foto").hidden = !ich;
-  if (ich) { $("fotoav").innerHTML = avatar(ich, aktuellGr(rAlle.find(s => s.name === ich)), false); $("fotolabel").textContent = bilder[ich] ? "Neues Foto" : "Foto machen"; }
+  const wahl = !ich || werOffen;
+  $("werwahl").hidden = !wahl; $("foto").hidden = wahl; $("werzu").hidden = !ich;
+  if (wahl) $("namen").innerHTML = namen.map(n => `<button class="chip" data-n="${esc(n)}" aria-pressed="${n === ich}">${avatar(n, null, false)}<span>${esc(n)}</span></button>`).join("") || '<span class="mute">Noch niemand da. Du bist der Erste:</span>';
+  else {
+    $("fotoav").innerHTML = avatar(ich, aktuellGr(rAlle.find(s => s.name === ich)), false);
+    $("hallo").textContent = `Hallo ${ich}!`;
+    $("werauf").textContent = `Nicht ${ich}?`;
+    $("fotolabel").textContent = bilder[ich] ? "Neues Foto" : "Foto machen";
+    $("fotostatus").textContent = fotoMeldung || (bilder[ich] ? "So fährst du im Rennen mit. Dein letztes Getränk hast du dort immer in der Hand." : "Mach noch ein Selfie: Es wird comic-mäßig gezeichnet und fährt für dich im Rennen mit.");
+  }
+  $("trinktitel").textContent = ich ? `Was hast du getrunken, ${ich}?` : "Was hast du getrunken?";
   renderRunde(namen);
   renderMein(E, rAlle);
 
@@ -527,7 +556,10 @@ function rundeEintragen() {
   render(); senden();
 }
 function waehle(n) {
-  ich = n; ls.set(K("ich"), ich); render();
+  const neu = n !== ich;
+  ich = n; ls.set(K("ich"), ich); werOffen = false; fotoMeldung = "";
+  if (neu) { queue.push({ t: "name", cid: uuid(), name: n }); queueSpeichern(); senden(); }
+  render();
   if (!bilder[n]) { const f = $("fotoknopf"); f.classList.remove("puls"); void f.offsetWidth; f.classList.add("puls"); }
 }
 
@@ -590,6 +622,9 @@ function renderTV() {
     b.style.animation = "none"; void b.offsetWidth; b.style.animation = `fuellen ${ROT_MS}ms linear forwards`;
   }
   document.querySelectorAll("[data-modus]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.modus === tv.modus)));
+  const ziel = tvZiel(E);
+  $("tvumschalten").hidden = !ziel;
+  if (ziel) $("tvumschalten").textContent = ziel === "alle" ? "Zum Wochenende →" : "Zu heute Abend →";
   const k = r[0];
   $("tvkoenig").innerHTML = k && k.h > 0 ? `${avatar(k.name, aktuellGr(k), true)}<div><small>${per === "alle" ? "König des Wochenendes" : "König des Abends"}</small><div class="big">${esc(k.name)}</div><span>${f1(k.h)} Bier · ${f1(k.g)} g Alkohol</span></div>` : "";
   const anz = r.reduce((a, s) => a + s.n, 0), sum = r.reduce((a, s) => a + s.g, 0);
@@ -658,6 +693,18 @@ function renderTV() {
   $("ticker").innerHTML = (netz === "aus" ? `<span class="aus">Keine Verbindung${standZeit ? ", Stand " + uhr(standZeit) : ""}</span>` : "") +
     (letzte.map(e => `<span>${uhr(e.t)} <b>${esc(e.name)}</b> ${esc(BYK[e.k]?.n || e.k)} +${f1(e.g / EINHEIT)}</span>`).join("") || "<span>Noch keine Getränke. Prost!</span>");
 }
+// Wohin der Knopf (bzw. Leertaste/Pfeiltasten am Laptop) gerade wechselt
+function tvZiel(E) {
+  const tl = tage(E), h = heute(), jetzt = tvFolge(E)[tv.rot.idx % tvFolge(E).length];
+  if (!tl.includes(h) || tl.length < 2) return null;
+  return jetzt === "alle" ? h : "alle";
+}
+function tvUmschalten() {
+  const E = mitSim(eintraege()), ziel = tvZiel(E); if (!ziel) return;
+  if (tv.modus === "auto") { const f = tvFolge(E); tv.rot.idx = Math.max(0, f.indexOf(ziel)); tv.rot.seit = Date.now(); }
+  else { tv.modus = ziel === "alle" ? "alle" : "heute"; ls.set("deckel-tvmodus", tv.modus); tv.rot.key = ""; }
+  renderTV();
+}
 function tvRotation() {
   const folge = tvFolge(mitSim(eintraege()));
   if (folge.join("|") !== tv.rot.key) { renderTV(); return; }
@@ -680,7 +727,30 @@ async function wachHalten(an) {
 }
 
 // ===================== Admin =====================
-const adm = { code: ls.get("deckel-admin", null), ok: false, status: null, umben: null, fName: "", fTag: "" };
+const adm = { code: ls.get("deckel-admin", null), ok: false, status: null, umben: null, fName: "", fTag: "", liste: null };
+const kennung = t => String(t).toLowerCase().replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss")
+  .normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+/, "").slice(0, 36).replace(/-+$/, "") || "anlass";
+function freieKennung(t) {
+  const vorhanden = new Set((adm.liste || []).map(x => x.event)), basis = kennung(t);
+  let k = basis; for (let i = 2; vorhanden.has(k); i++) k = `${basis}-${i}`;
+  return k;
+}
+const linkFuer = ev => { const u = new URL(mitmachLink()); u.search = ev === "jga" ? "" : "?e=" + encodeURIComponent(ev); return u.toString(); };
+function zeitraum(von, bis) {
+  if (!von) return "noch leer";
+  const f = t => new Date(t).toLocaleDateString("de-DE", { day: "numeric", month: "numeric", year: "numeric" });
+  return f(von) === f(bis) ? f(von) : `${f(von)} bis ${f(bis)}`;
+}
+async function adminListeLaden() {
+  try { const r = await api.admin("admin_anlaesse", { p_code: adm.code }); if (r && r.ok) adm.liste = r.liste; } catch {}
+  renderAnlaesse();
+}
+function renderAnlaesse() {
+  const l = adm.liste;
+  if (!l) return;
+  const alle = l.some(x => x.event === EVENT) ? l : [{ event: EVENT, titel: anlass().titel, anzahl: srv.e.length, von: null, bis: null }, ...l];
+  $("anlassliste").innerHTML = alle.map(x => `<li class="${x.event === EVENT ? "hier" : ""}"><span>${esc(x.titel || x.event)}${x.event === EVENT ? " (hier)" : ""}<small>${esc(linkFuer(x.event))}<br>${plural(x.anzahl || 0, "Getränk", "Getränke")} · ${esc(zeitraum(x.von, x.bis))}</small></span>${x.event === EVENT ? "" : `<a class="weg" href="?e=${encodeURIComponent(x.event)}#admin">Verwalten</a>`}</li>`).join("");
+}
 let meldungT = null;
 function meldung(text, fehler = false) {
   const m = $("adminmeldung"); m.textContent = text; m.className = "meldung" + (fehler ? " fehler" : ""); m.hidden = false;
@@ -696,6 +766,7 @@ async function adminStart() {
     }
   } catch (f) { meldung(f.message || "Keine Verbindung zum Server.", true); }
   renderAdmin(true);
+  if (adm.ok) adminListeLaden();
 }
 async function adminAufruf(fn, args, erfolg) {
   try {
@@ -706,11 +777,11 @@ async function adminAufruf(fn, args, erfolg) {
       return null;
     }
     if (erfolg) meldung(typeof erfolg === "function" ? erfolg(r) : erfolg);
-    await laden(); renderAdmin(true);
+    await laden(); renderAdmin(true); adminListeLaden();
     return r || {};
   } catch (f) { meldung(f.message || "Keine Verbindung zum Server.", true); return null; }
 }
-const adminNamen = E => [...new Set([...E.map(e => e.name), ...Object.keys(bilder)])].sort((a, b) => a.localeCompare(b, "de"));
+const adminNamen = E => [...new Set([...E.map(e => e.name), ...(srv.n || []), ...Object.keys(bilder)])].sort((a, b) => a.localeCompare(b, "de"));
 function renderAdmin(voll = false) {
   $("adminevent").textContent = `„${EVENT}“`; $("loeschevent").textContent = EVENT;
   $("adminlogin").hidden = adm.ok; $("adminbereich").hidden = !adm.ok;
@@ -725,9 +796,11 @@ function renderAdmin(voll = false) {
     return;
   }
   const E = srvEintraege(), tl = tage(E), namen = adminNamen(E), a = anlass();
+  $("admintitel").textContent = a.titel || EVENT;
   if (voll) {
+    qrZeichnen($("adminqr")); $("adminlink").textContent = mitmachLink(); $("admintv").href = "#tafel";
+    renderAnlaesse();
     $("aTitel").value = a.titel || "";
-    $("aGast").innerHTML = '<option value="">kein Ehrengast</option>' + [...new Set([...namen, ...(a.ehrengast ? [a.ehrengast] : [])])].map(n => `<option value="${esc(n)}"${n === a.ehrengast ? " selected" : ""}>${esc(n)}</option>`).join("");
     $("aRolle").value = a.rolle;
     $("aWechsel").innerHTML = Array.from({ length: 13 }, (_, i) => `<option value="${i}"${i === tw() ? " selected" : ""}>${String(i).padStart(2, "0")}:00 Uhr</option>`).join("");
     if (adm.fName && !namen.includes(adm.fName)) adm.fName = "";
@@ -735,10 +808,14 @@ function renderAdmin(voll = false) {
     $("fName").innerHTML = '<option value="">Alle Namen</option>' + namen.map(n => `<option value="${esc(n)}"${n === adm.fName ? " selected" : ""}>${esc(n)}</option>`).join("");
     $("fTag").innerHTML = '<option value="">Alle Abende</option>' + tl.map(k => `<option value="${k}"${k === adm.fTag ? " selected" : ""}>${esc(tagName(k, tl))}</option>`).join("");
   }
+  if (voll || document.activeElement !== $("aGast")) {   // Auswahl immer aktuell halten, ohne eine laufende Auswahl zu stören
+    const wert = voll ? a.ehrengast || "" : $("aGast").value;
+    $("aGast").innerHTML = '<option value="">kein Ehrengast</option>' + [...new Set([...namen, ...(wert ? [wert] : [])])].map(n => `<option value="${esc(n)}"${n === wert ? " selected" : ""}>${esc(n)}</option>`).join("");
+  }
   if (voll || !adm.umben) {
     const leute = auswerten(E, "alle");
     $("adminleute").innerHTML = namen.map(n => {
-      const s = leute.find(x => x.name === n), info = s ? `${plural(s.n, "Getränk", "Getränke")} · ${f1(s.h)} Bier` : "nur Foto";
+      const s = leute.find(x => x.name === n), info = s ? `${plural(s.n, "Getränk", "Getränke")} · ${f1(s.h)} Bier` : "noch nichts getrunken";
       if (adm.umben === n) return `<div class="person">${avatar(n, null, false)}<div class="pinfo"><b>${esc(n)}</b><form class="zeile umben" data-alt="${esc(n)}"><input name="neu" value="${esc(n)}" maxlength="24" autocomplete="off" aria-label="Neuer Name für ${esc(n)}"><button class="knopf">Speichern</button><button type="button" class="knopf hell" data-abbr="1">Abbrechen</button></form><small class="hinweis" data-hinweis="1"></small></div></div>`;
       return `<div class="person">${avatar(n, null, false)}<div class="pinfo"><b>${esc(n)}</b>${gastTag(n)}<small>${info}</small></div><div class="paktion"><button class="weg" data-umben="${esc(n)}">Umbenennen</button>${bilder[n] ? `<button class="weg" data-bildweg="${esc(n)}">Foto löschen</button>` : ""}</div></div>`;
     }).join("") || '<p class="mute">Noch niemand.</p>';
@@ -782,25 +859,28 @@ $("karte").addEventListener("click", e => { const b = e.target.closest(".opt"); 
 $("namen").addEventListener("click", e => { const b = e.target.closest(".chip"); if (b) waehle(b.dataset.n); });
 $("neuform").addEventListener("submit", e => {
   e.preventDefault();
-  const n = normName($("neuname").value); if (!n) return;
+  const eingabe = normName($("neuname").value); if (!eingabe) return;
+  const n = namenListe(eintraege()).find(x => x.toLowerCase() === eingabe.toLowerCase()) || eingabe;   // "tom" = "Tom"
   if (!extraNamen.includes(n)) { extraNamen.push(n); ls.set(K("namen"), extraNamen); }
   $("neuname").value = ""; waehle(n);
   $("foto").scrollIntoView({ behavior: "smooth", block: "center" });
 });
 $("datei").addEventListener("change", async e => {
   const f = e.target.files[0]; e.target.value = ""; if (!f || !ich) return;
-  $("fotostatus").textContent = "Wird gezeichnet …";
+  fotoMeldung = "Wird gezeichnet …"; renderHandy();
   try {
     const bild = await comicBild(f);
     const ok = await api.bildSetzen(ich, bild);
     if (ok === false) throw new Error("fremd");
     bilder[ich] = bild; bildStand[ich] = -1;
-    $("fotostatus").textContent = "Fertig! So fährst du im Rennen mit.";
-    render();
+    fotoMeldung = "Fertig! So fährst du im Rennen mit.";
   } catch (f) {
-    $("fotostatus").textContent = f.message === "fremd" ? "Für diesen Namen hat schon ein anderes Handy ein Bild hochgeladen. Der Admin kann es löschen." : netz === "aus" || f.status == null ? "Hat nicht geklappt. Ohne Netz geht das Foto nicht, probier es gleich nochmal." : "Hat nicht geklappt. Probier ein anderes Foto.";
+    fotoMeldung = f.message === "fremd" ? "Für diesen Namen hat schon ein anderes Handy ein Bild hochgeladen. Der Admin kann es löschen." : netz === "aus" || f.status == null ? "Hat nicht geklappt. Ohne Netz geht das Foto nicht, probier es gleich nochmal." : "Hat nicht geklappt. Probier ein anderes Foto.";
   }
+  render();
 });
+$("werauf").addEventListener("click", () => { werOffen = true; renderHandy(); $("wer").scrollIntoView({ behavior: "smooth", block: "start" }); });
+$("werzu").addEventListener("click", () => { werOffen = false; renderHandy(); });
 $("meininhalt").addEventListener("click", e => { const b = e.target.closest("[data-cid]"); if (b) { rueckgaengig([b.dataset.cid]); toast("Gelöscht"); } });
 $("undo").addEventListener("click", () => { if (toastCids) { rueckgaengig(toastCids); toastCids = null; toast("Rückgängig gemacht"); } });
 $("tabs").addEventListener("click", e => { const b = e.target.closest(".tab"); if (b) { handyPeriode = b.dataset.p; renderHandy(); } });
@@ -836,8 +916,16 @@ $("vTag").addEventListener("change", e => { vf.tag = e.target.value; renderVerla
 
 // ----- Ereignisse: Fernseher -----
 document.querySelectorAll("[data-modus]").forEach(b => b.addEventListener("click", () => {
-  tv.modus = b.dataset.modus; ls.set("deckel-tvmodus", tv.modus); tv.rot.key = ""; renderTV();
+  tv.modus = b.dataset.modus; ls.set("deckel-tvmodus", tv.modus); tv.rot.key = ""; renderTV(); b.blur();
 }));
+$("tvumschalten").addEventListener("click", e => { tvUmschalten(); e.currentTarget.blur(); });
+document.addEventListener("keydown", e => {
+  if (ansicht !== "tv" || e.altKey || e.ctrlKey || e.metaKey || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
+  if (e.key === " " && e.target.tagName === "BUTTON") return;   // Leertaste drückt sonst den Knopf mit Fokus
+  if (e.key === " " || e.key === "ArrowRight" || e.key === "ArrowLeft") { e.preventDefault(); tvUmschalten(); }
+  if (e.key === "f" || e.key === "F") $("vollbild").click();
+  if (e.key === "a" || e.key === "A") { tv.modus = "auto"; ls.set("deckel-tvmodus", "auto"); tv.rot.key = ""; renderTV(); }
+});
 $("vollbild").addEventListener("click", async () => { try { document.fullscreenElement ? await document.exitFullscreen() : await document.documentElement.requestFullscreen(); } catch {} });
 
 // ----- Ereignisse: Admin -----
@@ -851,7 +939,7 @@ $("adminform").addEventListener("submit", async e => {
       meldung("Admin-Code festgelegt. Merk ihn dir gut.");
     } else if ((await api.admin("admin_pruefen", { p_code: code })) !== true) { meldung("Falscher Code.", true); return; }
     adm.code = code; adm.ok = true; adm.status = "gesetzt"; ls.set("deckel-admin", code); $("admincode").value = "";
-    renderAdmin(true);
+    renderAdmin(true); adminListeLaden();
   } catch (f) { meldung(f.message || "Keine Verbindung zum Server.", true); }
 });
 $("anlassform").addEventListener("submit", e => {
@@ -891,6 +979,19 @@ $("loeschform").addEventListener("submit", e => {
   if ($("loeschname").value.trim() !== EVENT) { meldung(`Zum Bestätigen genau „${EVENT}“ eintippen.`, true); return; }
   $("loeschname").value = "";
   adminAufruf("admin_anlass_loeschen", { p_event: EVENT }, r => `Anlass gelöscht (${plural(r.eintraege || 0, "Eintrag", "Einträge")}).`);
+});
+$("neuTitel").addEventListener("input", e => {
+  const t = e.target.value.trim();
+  $("neuVorschau").textContent = t ? `Link wird: ${linkFuer(freieKennung(t))}` : "";
+});
+$("neuanlass").addEventListener("submit", async e => {
+  e.preventDefault();
+  const t = $("neuTitel").value.trim(); if (!t) { meldung("Bitte einen Titel eingeben.", true); return; }
+  const ev = freieKennung(t), r = await adminAufruf("admin_anlass_anlegen", { p_event: ev, p_titel: t }, `„${t}“ angelegt.`);
+  if (r) { $("neuTitel").value = ""; $("neuVorschau").textContent = ""; location.href = `?e=${encodeURIComponent(ev)}#admin`; }
+});
+$("adminkopieren").addEventListener("click", async () => {
+  try { await navigator.clipboard.writeText(mitmachLink()); meldung("Link kopiert."); } catch { meldung("Kopieren ging nicht. Link oben markieren und kopieren.", true); }
 });
 $("adminraus").addEventListener("click", () => { adm.ok = false; adm.code = null; ls.set("deckel-admin", null); renderAdmin(true); });
 

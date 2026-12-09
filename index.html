@@ -89,7 +89,8 @@ button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible,la
 @media(min-width:900px){.grid{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);align-items:start}}
 .neu{display:flex;gap:8px;margin-top:10px}
 .neu input,.zeile input,.zeile select,.formular input,.formular select{flex:1;font-size:16px;min-height:44px;padding:8px 12px;border:2px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)}
-.foto{display:flex;gap:16px;align-items:center;margin-top:14px;padding-top:14px;border-top:2px dashed var(--mute)}
+.foto{display:flex;gap:16px;align-items:center}
+.foto h2{margin-bottom:4px}
 .foto .av{--s:96px}
 #fotoav{flex:none;line-height:0}
 .foto p{margin:4px 0 10px}
@@ -125,15 +126,19 @@ button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible,la
 <div class="grid">
 <div>
 <section class="box" id="wer">
-  <h2>Wer bist du?</h2>
-  <div class="chips" id="namen"></div>
-  <form class="neu" id="neuform"><input id="neuname" maxlength="24" placeholder="Neuer Name" autocomplete="off" aria-label="Neuer Name"><button class="knopf">Dazu</button></form>
+  <div id="werwahl">
+    <h2>Wer bist du?</h2>
+    <p class="mute" style="margin:-4px 0 12px">Einmal antippen, dein Handy merkt sich das.</p>
+    <div class="chips" id="namen"></div>
+    <form class="neu" id="neuform"><input id="neuname" maxlength="24" placeholder="Neu hier? Dein Name" autocomplete="off" aria-label="Neuer Name"><button class="knopf">Los</button></form>
+    <button class="knopf hell" id="werzu" hidden style="margin-top:10px">Abbrechen</button>
+  </div>
   <div class="foto" id="foto" hidden>
     <span id="fotoav"></span>
     <div>
-      <b>Dein Comic-Kopf fürs Rennen</b>
-      <p class="mute" id="fotostatus">Mach ein Selfie oder wähl ein Foto. Es wird comic-mäßig gezeichnet, und auf der Tafel hast du immer dein aktuelles Getränk in der Hand.</p>
-      <label class="knopf" id="fotoknopf"><span id="fotolabel">Foto machen</span><input type="file" accept="image/*" id="datei" hidden></label>
+      <h2 id="hallo">Hallo!</h2>
+      <p class="mute" id="fotostatus"></p>
+      <div class="knoepfe"><label class="knopf" id="fotoknopf"><span id="fotolabel">Foto machen</span><input type="file" accept="image/*" id="datei" hidden></label><button class="knopf hell" id="werauf">Nicht du?</button></div>
     </div>
   </div>
 </section>
@@ -157,7 +162,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible,la
 .runde .voll{width:100%;margin-top:14px}
 </style>
 <section class="box">
-  <h2>Was hast du getrunken?</h2>
+  <h2 id="trinktitel">Was hast du getrunken?</h2>
   <div class="karte" id="karte"></div>
   <button class="knopf hell rundeauf" id="rundeauf" aria-expanded="false">Runde schmeißen</button>
   <div class="runde" id="runde" hidden>
@@ -258,6 +263,8 @@ body.tv{--bg:#14110a;--ink:#fff3cf;--card:#211b0f;--line:#ffd24a;--mute:#c2ab74;
 .periode{display:flex;align-items:baseline;gap:.6em;flex-wrap:wrap;margin-top:.5vh}
 .periode b{font:900 clamp(18px,1.9vw,38px)/1.1 var(--schwer);color:var(--fill)}
 .periode span{font-size:clamp(13px,1.1vw,22px);color:var(--mute)}
+.wechselknopf{align-self:center;min-height:40px;padding:0 1em;border:2px solid var(--fill);border-radius:99px;background:transparent;color:var(--fill);font-weight:700;font-size:clamp(13px,1vw,20px)}
+.wechselknopf:hover{background:var(--fill);color:#1b1300}
 .wechsel{width:min(340px,22vw);height:5px;margin-top:.8vh;border-radius:99px;background:rgba(255,210,74,.18);overflow:hidden}
 .wechsel i{display:block;height:100%;width:0;background:var(--fill)}
 @keyframes fuellen{to{width:100%}}
@@ -282,7 +289,7 @@ body.tv{--bg:#14110a;--ink:#fff3cf;--card:#211b0f;--line:#ffd24a;--mute:#c2ab74;
   <div>
     <span class="evt" id="tvevt">JGA</span>
     <h1>Der Deckel</h1>
-    <div class="periode"><b id="tvperiode">Heute Abend</b><span id="tvtag"></span></div>
+    <div class="periode"><b id="tvperiode">Heute Abend</b><span id="tvtag"></span><button class="wechselknopf" id="tvumschalten" hidden></button></div>
     <div class="wechsel" id="tvwechselbox" hidden><i id="tvwechsel"></i></div>
     <div class="tvzahlen" id="tvzahlen"></div>
   </div>
@@ -362,6 +369,9 @@ body.tv{--bg:#14110a;--ink:#fff3cf;--card:#211b0f;--line:#ffd24a;--mute:#c2ab74;
 .person form{margin-top:6px}
 .hinweis{color:var(--acc)!important;font-weight:700}
 .gefahr{border-color:var(--acc);box-shadow:4px 4px 0 var(--acc)}
+.anlaesse li small{display:block;color:var(--mute);font-size:13px}
+.anlaesse li.hier{font-weight:700}
+.anlaesse a.weg{display:inline-flex;align-items:center;text-decoration:none;color:inherit;white-space:nowrap}
 </style>
 <div class="wrap schmal">
   <header class="kopf"><div><span class="evt">Admin</span><h1>Der Deckel</h1></div><a class="knopf hell" href="#">Zur Eingabe</a></header>
@@ -372,6 +382,24 @@ body.tv{--bg:#14110a;--ink:#fff3cf;--card:#211b0f;--line:#ffd24a;--mute:#c2ab74;
     <form class="zeile" id="adminform"><input type="password" id="admincode" autocomplete="current-password" aria-label="Admin-Code" placeholder="Admin-Code"><button class="knopf" id="adminknopf">Entsperren</button></form>
   </section>
   <div id="adminbereich" hidden>
+    <section class="box">
+      <h2>Link zum Verteilen</h2>
+      <div class="qrbox">
+        <div class="qr" id="adminqr"></div>
+        <div>
+          <p class="mute" style="margin:0">Für <b id="admintitel"></b>. Diesen Link oder den QR-Code an alle schicken.</p>
+          <p class="link" id="adminlink"></p>
+          <div class="knoepfe"><button class="knopf" id="adminkopieren">Link kopieren</button><a class="knopf hell" id="admintv" href="#tafel">Fernseher öffnen</a></div>
+        </div>
+      </div>
+    </section>
+    <section class="box">
+      <h2>Alle Anlässe</h2>
+      <ul class="liste anlaesse" id="anlassliste"><li class="mute">Lade …</li></ul>
+      <h3 style="margin-top:16px">Neuen Anlass anlegen</h3>
+      <form class="zeile" id="neuanlass"><input id="neuTitel" maxlength="40" placeholder="Titel, z. B. JGA Klaus" autocomplete="off" aria-label="Titel des neuen Anlasses"><button class="knopf">Anlegen</button></form>
+      <p class="mute" id="neuVorschau" style="margin:8px 0 0"></p>
+    </section>
     <section class="box">
       <h2>Anlass <span id="adminevent"></span></h2>
       <form class="formular" id="anlassform">

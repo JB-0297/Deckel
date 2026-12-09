@@ -16,11 +16,13 @@ Sprache in Code, UI und Commits: **Deutsch**. Fast nur auf dem Smartphone benutz
 
 ## Datenbank
 
-- Tabellen `eintraege`, `teilnehmer` (Comic-Bilder als JPEG-Data-URL), `anlaesse` (titel, ehrengast, rolle,
-  tagwechsel), `aliase` (umbenannte Namen), `einstellungen` (Hash des Admin-Codes), `admin_fehlversuche`.
+- Tabellen `eintraege`, `teilnehmer` (angemeldete Namen, optional Comic-Bild als JPEG-Data-URL), `anlaesse` (titel,
+  ehrengast, rolle, tagwechsel, angelegt), `aliase` (umbenannte Namen), `einstellungen` (Hash des Admin-Codes), `admin_fehlversuche`.
 - RLS an, keine Policies, keine Rechte für anon: Zugriff nur über RPC-Funktionen (`stand`, `bilder`, `sync`,
   `bild_setzen`, `admin_*`). Die Supabase-Warnungen „SECURITY DEFINER executable by anon“ sind gewollt.
-- `sync` nimmt Stapel von `{t:"neu"|"weg", cid, …}`. `cid` ist eindeutig, Wiederholungen sind harmlos.
+- `sync` nimmt Stapel von `{t:"neu"|"weg"|"name", cid, …}`. `cid` ist eindeutig, Wiederholungen sind harmlos.
+  `name` meldet einen Namen an, sobald jemand ihn auf seinem Handy wählt.
+- Anlass = Kennung in `?e=…` (Standard `jga`). Neue Anlässe legt der Admin über `admin_anlass_anlegen` an.
 
 ## Testen
 
