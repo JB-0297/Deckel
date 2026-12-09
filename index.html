@@ -45,7 +45,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible,la
 .av .krone{position:absolute;left:22%;top:-30%;width:56%;height:36%;transform:rotate(-8deg)}
 .av .fliege{position:absolute;left:4%;bottom:-8%;width:50%;height:25%;transform:rotate(-10deg);filter:drop-shadow(1px 2px 0 rgba(0,0,0,.3))}
 .av .zylinder{position:absolute;left:-14%;top:-30%;width:58%;height:48%;transform:rotate(-16deg);filter:drop-shadow(1px 2px 0 rgba(0,0,0,.3))}
-.av .partyhut{position:absolute;left:-6%;top:-42%;width:40%;height:54%;transform:rotate(-22deg);filter:drop-shadow(1px 2px 0 rgba(0,0,0,.3))}
+.av .partyhut{position:absolute;left:-2%;top:-33%;width:40%;height:54%;transform:rotate(-22deg);filter:drop-shadow(1px 2px 0 rgba(0,0,0,.3))}
 .av .ballon{position:absolute;right:-30%;top:-36%;width:34%;height:62%;transform:rotate(10deg)}
 .av.gast .krone{left:46%;transform:rotate(10deg)}
 .tagb{display:inline-block;margin-left:6px;padding:0 8px;border-radius:99px;background:var(--acc);color:#fff;font:700 12px/1.6 system-ui,sans-serif;vertical-align:middle;white-space:nowrap}
@@ -270,11 +270,16 @@ body.tv{--bg:#14110a;--ink:#fff3cf;--card:#211b0f;--line:#ffd24a;--mute:#c2ab74;
 @keyframes fuellen{to{width:100%}}
 .tvzahlen{display:flex;flex-wrap:wrap;gap:.4em 1.6em;margin-top:1vh;font-size:clamp(13px,1.1vw,22px);color:var(--mute)}
 .tvzahlen b{font:900 clamp(16px,1.6vw,32px) var(--schwer);color:var(--ink)}
-.koenig{display:flex;align-items:center;gap:1.4vw;justify-self:center}
+.koenige{display:flex;align-items:center;flex-wrap:wrap;gap:1.5vh 3vw;justify-self:center}
+.koenig{display:flex;align-items:center;gap:1.4vw}
 .koenig .av{--s:clamp(64px,10vh,128px)}
 .koenig small{display:block;font-size:clamp(13px,1vw,20px);color:var(--fill);font-weight:700}
 .koenig .big{font-size:clamp(26px,3.4vw,72px)}
 .koenig span{font-size:clamp(14px,1.2vw,24px);color:var(--mute)}
+.koenig.gastkarte{padding-left:3vw;border-left:2px dashed rgba(255,210,74,.3)}
+.koenig.gastkarte .av{--s:clamp(52px,8vh,100px)}
+.koenig.gastkarte small{color:var(--acc)}
+.koenig.gastkarte .big{font-size:clamp(22px,2.4vw,48px)}
 .tvqr{justify-self:end;display:flex;flex-direction:column;align-items:center;gap:.5vh;font-weight:700;font-size:clamp(13px,1.05vw,21px);color:var(--fill)}
 .tvqr .qr{width:clamp(110px,17vh,230px);height:clamp(110px,17vh,230px)}
 .tvtitel{display:flex;flex-wrap:wrap;gap:.8vw;padding:0 2.5vw 1.6vh;font-size:clamp(13px,1.05vw,21px)}
@@ -283,7 +288,7 @@ body.tv{--bg:#14110a;--ink:#fff3cf;--card:#211b0f;--line:#ffd24a;--mute:#c2ab74;
 .tvtitel b{color:var(--fill);margin-right:.4em}
 .tvtitel span{opacity:.7}
 .tvdemo{margin:0 2.5vw 1vh;font-size:14px;color:var(--acc)}
-@media(max-width:700px){body.tv{--info:132px}.tvkopf{grid-template-columns:1fr;gap:12px}.koenig,.tvqr{justify-self:start}.tvinfo .mix{display:none}}
+@media(max-width:700px){body.tv{--info:132px}.tvkopf{grid-template-columns:1fr;gap:12px}.koenige,.tvqr{justify-self:start}.koenig.gastkarte{padding-left:0;border-left:0}.tvinfo .mix{display:none}}
 </style>
 <div class="tvkopf">
   <div>
@@ -293,7 +298,7 @@ body.tv{--bg:#14110a;--ink:#fff3cf;--card:#211b0f;--line:#ffd24a;--mute:#c2ab74;
     <div class="wechsel" id="tvwechselbox" hidden><i id="tvwechsel"></i></div>
     <div class="tvzahlen" id="tvzahlen"></div>
   </div>
-  <div class="koenig" id="tvkoenig"></div>
+  <div class="koenige" id="tvkoenig"></div>
   <div class="tvqr"><div class="qr" id="qrtv"></div><span>Scannen und mitmachen</span></div>
 </div>
 <div class="tvtitel" id="tvtitel"></div>

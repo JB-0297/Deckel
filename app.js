@@ -626,7 +626,15 @@ function renderTV() {
   $("tvumschalten").hidden = !ziel;
   if (ziel) $("tvumschalten").textContent = ziel === "alle" ? "Zum Wochenende →" : "Zu heute Abend →";
   const k = r[0];
-  $("tvkoenig").innerHTML = k && k.h > 0 ? `${avatar(k.name, aktuellGr(k), true)}<div><small>${per === "alle" ? "König des Wochenendes" : "König des Abends"}</small><div class="big">${esc(k.name)}</div><span>${f1(k.h)} Bier · ${f1(k.g)} g Alkohol</span></div>` : "";
+  // König der gezeigten Wertung, daneben immer der Ehrengast (egal wie viel er trinkt)
+  const koenigTitel = per === "alle" ? "König des Wochenendes" : "König des Abends", gast = anlass().ehrengast;
+  let kopf = "";
+  if (k && k.h > 0) kopf += `<div class="koenig">${avatar(k.name, aktuellGr(k), true)}<div><small>${koenigTitel}${istGast(k.name) ? ` · ${rolle().n}` : ""}</small><div class="big">${esc(k.name)}</div><span>${f1(k.h)} Bier · ${f1(k.g)} g Alkohol</span></div></div>`;
+  if (gast && !(k && k.h > 0 && k.name === gast)) {
+    const sg = r.find(x => x.name === gast), platz = r.indexOf(sg) + 1;
+    kopf += `<div class="koenig gastkarte">${avatar(gast, aktuellGr(sg), false)}<div><small>${rolle().n}</small><div class="big">${esc(gast)}</div><span>${sg ? `Platz ${platz} · ${f1(sg.h)} Bier` : per === "alle" ? "noch nichts getrunken" : "heute noch nichts getrunken"}</span></div></div>`;
+  }
+  $("tvkoenig").innerHTML = kopf;
   const anz = r.reduce((a, s) => a + s.n, 0), sum = r.reduce((a, s) => a + s.g, 0);
   $("tvzahlen").innerHTML = `<span><b>${anz}</b> Getränke</span><span><b>${f1(sum / EINHEIT)}</b> Bier</span><span><b>${uhr(Date.now())}</b> Uhr</span>`;
   const chips = titelListe(r).map(([t, s, fn]) => `<div><b>${t}</b>${esc(s.name)} <span>(${esc(fn(s))})</span></div>`);
