@@ -20,7 +20,7 @@ create index if not exists eintraege_event_idx on eintraege (event, erstellt);
 create index if not exists eintraege_geraet_idx on eintraege (geraet, eingetragen);
 create index if not exists eintraege_eingang_idx on eintraege (event, eingetragen);
 
--- Angemeldete Namen, optional mit Comic-Bild (im Browser gezeichnet, ca. 20–40 KB)
+-- Angemeldete Namen, optional mit Selfie (im Browser auf 320 × 320 zugeschnitten, ca. 20–50 KB)
 create table if not exists teilnehmer (
   event        text        not null,
   name         text        not null check (char_length(name) between 1 and 24),

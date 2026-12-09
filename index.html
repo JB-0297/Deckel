@@ -8,7 +8,7 @@
 <style>
 /* VOICE: laut, kumpelhaft, Kneipe am Samstagabend – aber sauber lesbar
    IDEA: Bierdeckel mit Strichliste fürs Handy, Rennbahn für den Fernseher
-   PICTURE: Handy: Getränkekarte als Tipp-Kacheln. Fernseher: Bahnen, auf denen Comic-Köpfe nach vorn fahren
+   PICTURE: Handy: Getränkekarte als Tipp-Kacheln. Fernseher: Bahnen, auf denen die Köpfe (Selfies) nach vorn fahren
    COLOUR and TYPE: Bier-Gelb, Schwarz als Tinte, Rot als Akzent; TV im Kneipendunkel; Arial Black + Systemschrift (keine externen Schriften)
    LAYOUT: Handy eine Spalte, ab 900px zwei; TV: Kopfzeile mit QR, Bahnen, Ticker unten */
 :root{--schwer:"Arial Black",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color-scheme:light dark;--bg:#ffc629;--ink:#1b1300;--card:#fff8e1;--line:#1b1300;--mute:#5c4a10;--acc:#d62a17;--fill:#ffc629}
@@ -145,7 +145,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible,la
     <div>
       <h2 id="hallo">Hallo!</h2>
       <p class="mute" id="fotostatus"></p>
-      <div class="knoepfe"><label class="knopf" id="fotoknopf"><span id="fotolabel">Foto machen</span><input type="file" accept="image/*" id="datei" hidden></label><button class="knopf hell" id="werauf">Nicht du?</button></div>
+      <div class="knoepfe"><label class="knopf" id="fotoknopf"><span id="fotolabel">Selfie machen</span><input type="file" accept="image/*" capture="user" id="datei" hidden></label><label class="knopf hell">Foto auswählen<input type="file" accept="image/*" id="datei2" hidden></label><button class="knopf hell" id="werauf">Nicht du?</button></div>
     </div>
   </div>
 </section>

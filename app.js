@@ -19,7 +19,7 @@ const DRINKS = [
 const BYK = Object.fromEntries(DRINKS.map(x => [x.k, x]));
 const SORTEN = [["bier", "Bier"], ["mische", "Mische"], ["shot", "Shot"]];
 const EINHEIT = BYK.bier_gross.g; // 19,7 g Alkohol
-// Ehrengast: je Rolle eigene Deko am Comic-Kopf
+// Ehrengast: je Rolle eigene Deko am Kopf
 const ROLLEN = { braeutigam: { n: "Bräutigam", deko: ["zylinder", "fliege"] }, geburtstag: { n: "Geburtstagskind", deko: ["partyhut", "ballon"] } };
 const DEKO_BOX = { zylinder: "0 0 40 34", fliege: "0 0 40 19", partyhut: "0 0 30 40", ballon: "0 0 24 44" };
 DRINKS.forEach(x => { x.h = x.g / EINHEIT; });
@@ -428,42 +428,17 @@ function mitmachLink() {
 }
 function qrZeichnen(el) { try { el.innerHTML = qrSvg(mitmachLink()); } catch { el.textContent = mitmachLink(); } }
 
-// ===================== Comic-Filter fürs Foto =====================
-async function comicBild(file) {
+// ===================== Foto: quadratisch zuschneiden und verkleinern =====================
+async function fotoBild(file) {
   const url = URL.createObjectURL(file);
-  const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
-  const S = 240, c = document.createElement("canvas"); c.width = c.height = S;
-  const x = c.getContext("2d", { willReadFrequently: true });
-  const w = img.naturalWidth, h = img.naturalHeight, seite = Math.min(w, h);
-  x.drawImage(img, (w - seite) / 2, (h - seite) * 0.3, seite, seite, 0, 0, S, S);
-  URL.revokeObjectURL(url);
-  const d = x.getImageData(0, 0, S, S), p = d.data, N = S * S;
-  let R = new Float32Array(N), G = new Float32Array(N), B = new Float32Array(N);
-  for (let i = 0; i < N; i++) { R[i] = p[i * 4]; G[i] = p[i * 4 + 1]; B[i] = p[i * 4 + 2]; }
-  const blur = a => { const o = new Float32Array(N); for (let y = 0; y < S; y++) for (let xx = 0; xx < S; xx++) { let s = 0, n = 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const yy = y + dy, x2 = xx + dx; if (yy >= 0 && yy < S && x2 >= 0 && x2 < S) { s += a[yy * S + x2]; n++; } } o[y * S + xx] = s / n; } return o; };
-  for (let k = 0; k < 2; k++) { R = blur(R); G = blur(G); B = blur(B); }
-  const L = new Float32Array(N); for (let i = 0; i < N; i++) L[i] = 0.299 * R[i] + 0.587 * G[i] + 0.114 * B[i];
-  const mag = new Float32Array(N);
-  for (let y = 1; y < S - 1; y++) for (let xx = 1; xx < S - 1; xx++) {
-    const i = y * S + xx;
-    const gx = L[i - S + 1] + 2 * L[i + 1] + L[i + S + 1] - L[i - S - 1] - 2 * L[i - 1] - L[i + S - 1];
-    const gy = L[i + S - 1] + 2 * L[i + S] + L[i + S + 1] - L[i - S - 1] - 2 * L[i - S] - L[i - S + 1];
-    mag[i] = Math.hypot(gx, gy);
-  }
-  const T = Math.max(40, [...mag].sort((a, b) => a - b)[Math.floor(N * 0.9)]);
-  const kante = new Uint8Array(N);
-  for (let i = 0; i < N; i++) if (mag[i] > T) { kante[i] = 1; if (i + 1 < N) kante[i + 1] = 1; if (i + S < N) kante[i + S] = 1; }
-  const stufe = v => Math.round(Math.min(255, Math.max(0, v)) / 255 * 5) / 5 * 255;
-  for (let i = 0; i < N; i++) {
-    const o = i * 4, l = L[i], xx = i % S, y = (i / S) | 0;
-    if (kante[i]) { p[o] = 28; p[o + 1] = 20; p[o + 2] = 8; continue; }
-    let r = l + (R[i] - l) * 1.55, g = l + (G[i] - l) * 1.55, b = l + (B[i] - l) * 1.55;
-    r = (r - 128) * 1.15 + 138; g = (g - 128) * 1.15 + 138; b = (b - 128) * 1.15 + 138;
-    const k = l < 105 && xx % 4 === 0 && y % 4 === 0 ? 0.55 : 1;
-    p[o] = stufe(r) * k; p[o + 1] = stufe(g) * k; p[o + 2] = stufe(b) * k;
-  }
-  x.putImageData(d, 0, 0);
-  return c.toDataURL("image/jpeg", 0.82);
+  try {
+    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
+    const S = 320, c = document.createElement("canvas"); c.width = c.height = S;
+    const x = c.getContext("2d"), w = img.naturalWidth, h = img.naturalHeight, seite = Math.min(w, h);
+    x.imageSmoothingQuality = "high";
+    x.drawImage(img, (w - seite) / 2, (h - seite) * 0.3, seite, seite, 0, 0, S, S);   // bei Hochformat etwas oberhalb der Mitte: da ist meist das Gesicht
+    return c.toDataURL("image/jpeg", 0.8);
+  } finally { URL.revokeObjectURL(url); }
 }
 
 // ===================== Handy =====================
@@ -490,8 +465,8 @@ function renderHandy() {
     $("fotoav").innerHTML = avatar(ich, aktuellGr(rAlle.find(s => s.name === ich)), false);
     $("hallo").textContent = `Hallo ${ich}!`;
     $("werauf").textContent = `Nicht ${ich}?`;
-    $("fotolabel").textContent = bilder[ich] ? "Neues Foto" : "Foto machen";
-    $("fotostatus").textContent = fotoMeldung || (bilder[ich] ? "So fährst du im Rennen mit. Dein letztes Getränk hast du dort immer in der Hand." : "Mach noch ein Selfie: Es wird comic-mäßig gezeichnet und fährt für dich im Rennen mit.");
+    $("fotolabel").textContent = bilder[ich] ? "Neues Selfie" : "Selfie machen";
+    $("fotostatus").textContent = fotoMeldung || (bilder[ich] ? "So fährst du im Rennen mit. Dein letztes Getränk hast du dort immer in der Hand." : "Mach noch ein Selfie, damit du im Rennen mit deinem Gesicht mitfährst.");
   }
   $("trinktitel").textContent = ich ? `Was hast du getrunken, ${ich}?` : "Was hast du getrunken?";
   renderRunde(namen);
@@ -1028,11 +1003,11 @@ $("neuform").addEventListener("submit", async e => {
   await nameAntippen(n);
   if (ich === n) $("foto").scrollIntoView({ behavior: "smooth", block: "center" });
 });
-$("datei").addEventListener("change", async e => {
+async function fotoHochladen(e) {
   const f = e.target.files[0]; e.target.value = ""; if (!f || !ich) return;
-  fotoMeldung = "Wird gezeichnet …"; renderHandy();
+  fotoMeldung = "Foto wird vorbereitet …"; renderHandy();
   try {
-    const bild = await comicBild(f);
+    const bild = await fotoBild(f);
     const ok = await api.bildSetzen(ich, bild);
     if (ok === false) throw new Error("fremd");
     bilder[ich] = bild; bildStand[ich] = -1;
@@ -1041,7 +1016,9 @@ $("datei").addEventListener("change", async e => {
     fotoMeldung = f.message === "fremd" ? "Für diesen Namen hat schon ein anderes Handy ein Bild hochgeladen. Der Admin kann es löschen." : netz === "aus" || f.status == null ? "Hat nicht geklappt. Ohne Netz geht das Foto nicht, probier es gleich nochmal." : "Hat nicht geklappt. Probier ein anderes Foto.";
   }
   render();
-});
+}
+$("datei").addEventListener("change", fotoHochladen);
+$("datei2").addEventListener("change", fotoHochladen);
 $("werauf").addEventListener("click", () => { werOffen = true; renderHandy(); $("wer").scrollIntoView({ behavior: "smooth", block: "start" }); });
 $("werzu").addEventListener("click", () => { werOffen = false; renderHandy(); });
 $("meininhalt").addEventListener("click", e => { const b = e.target.closest("[data-cid]"); if (b) { rueckgaengig([b.dataset.cid]); toast("Gelöscht"); } });

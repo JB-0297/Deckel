@@ -9,14 +9,14 @@ Sprache in Code, UI und Commits: **Deutsch**. Fast nur auf dem Smartphone benutz
 | Datei | Inhalt |
 |---|---|
 | `index.html` | Aufbau und CSS aller Ansichten: Handy (`#eingabe`), Fernseher (`#tv`, Hash `#tafel`), Admin (`#admin`), Alle Einträge (`#alle`, Hash `#verlauf`), Siegerehrung (`#sieg`, Hash `#siegerehrung`) |
-| `app.js` | gesamte Logik: Getränke (`DRINKS`), Ehrengast-Rollen (`ROLLEN`), Offline-Warteschlange (`queue`, `sync`, `laden`), Wertung je Abend (`tagKey`, `auswerten`, `abende`), Rennen (`renderTV`), Siegerehrung (`siegDaten`, `siegBild`), Namensschutz (`nameAntippen`), Admin, eigener QR-Encoder (`QR`), Comic-Filter (`comicBild`), Demo-Modus (`DEMO_API`) |
+| `app.js` | gesamte Logik: Getränke (`DRINKS`), Ehrengast-Rollen (`ROLLEN`), Offline-Warteschlange (`queue`, `sync`, `laden`), Wertung je Abend (`tagKey`, `auswerten`, `abende`), Rennen (`renderTV`), Siegerehrung (`siegDaten`, `siegBild`), Namensschutz (`nameAntippen`), Admin, eigener QR-Encoder (`QR`), Foto-Zuschnitt (`fotoBild`), Demo-Modus (`DEMO_API`) |
 | `config.js` | Supabase-URL und **anon**-Key (öffentlich gedacht). Nie den service_role-Key eintragen |
 | `sw.js` | Service Worker: Netz zuerst, sonst Cache. Bei Änderungen an der Dateiliste `CACHE` hochzählen |
 | `sql/schema.sql` | Datenbank, idempotent. Änderungen hier **und** per Migration auf Supabase einspielen |
 
 ## Datenbank
 
-- Tabellen `eintraege`, `teilnehmer` (angemeldete Namen, optional Comic-Bild als JPEG-Data-URL), `anlaesse` (titel,
+- Tabellen `eintraege`, `teilnehmer` (angemeldete Namen, optional Selfie als JPEG-Data-URL, 320 × 320), `anlaesse` (titel,
   ehrengast, rolle, tagwechsel, angelegt), `aliase` (umbenannte Namen), `einstellungen` (Hash des Admin-Codes), `admin_fehlversuche`.
 - RLS an, keine Policies, keine Rechte für anon: Zugriff nur über RPC-Funktionen (`stand`, `bilder`, `sync`,
   `bild_setzen`, `admin_*`). Die Supabase-Warnungen „SECURITY DEFINER executable by anon“ sind gewollt.
