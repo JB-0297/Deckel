@@ -1,0 +1,329 @@
+-- Der Deckel – Datenbank für Supabase (Postgres ≥ 15)
+-- Idempotent: darf mehrfach ausgeführt werden.
+-- Von außen geht alles nur über die Funktionen weiter unten (Supabase-RPC).
+-- Die Tabellen selbst sind für anon/authenticated komplett gesperrt.
+
+-- ===================== Tabellen =====================
+
+create table if not exists eintraege (
+  id          bigint generated always as identity primary key,
+  event       text         not null check (char_length(event) between 1 and 40),
+  name        text         not null check (char_length(name) between 1 and 24),
+  getraenk    text         not null check (char_length(getraenk) between 1 and 20),
+  gramm       numeric(5,1) not null check (gramm between 0 and 60),  -- Gramm Alkohol, beim Eintragen festgeschrieben
+  cid         uuid         not null unique,   -- vom Handy erzeugt: doppelt gesendete Einträge zählen nur einmal
+  geraet      uuid         not null,          -- Handy, das eingetragen hat (nur zum Löschen)
+  erstellt    timestamptz  not null default now(),  -- wann getrunken (Handyzeit, begrenzt auf die letzten 48 h)
+  eingetragen timestamptz  not null default now()   -- wann der Eintrag beim Server ankam
+);
+create index if not exists eintraege_event_idx on eintraege (event, erstellt);
+create index if not exists eintraege_geraet_idx on eintraege (geraet, eingetragen);
+create index if not exists eintraege_eingang_idx on eintraege (event, eingetragen);
+
+-- Comic-Bilder (im Browser gezeichnet, ca. 20–40 KB)
+create table if not exists teilnehmer (
+  event        text        not null,
+  name         text        not null check (char_length(name) between 1 and 24),
+  bild         text        not null check (char_length(bild) < 150000 and bild ~ '^data:image/jpeg;base64,[A-Za-z0-9+/=]+$'),
+  geraet       uuid        not null,   -- nur dieses Handy darf das Bild ersetzen (der Admin darf es löschen)
+  aktualisiert timestamptz not null default now(),
+  primary key (event, name)
+);
+
+-- Einstellungen je Anlass (z. B. ?e=jga-tom)
+create table if not exists anlaesse (
+  event      text primary key check (char_length(event) between 1 and 40),
+  titel      text check (char_length(titel) <= 40),
+  ehrengast  text check (char_length(ehrengast) <= 24),           -- z. B. der Bräutigam oder das Geburtstagskind
+  rolle      text not null default 'braeutigam' check (rolle in ('braeutigam', 'geburtstag')),
+  tagwechsel smallint not null default 6 check (tagwechsel between 0 and 12)  -- Uhrzeit, ab der ein neuer Abend zählt
+);
+-- Übergang von der ersten Fassung (Spalte hieß braeutigam, es gab keine Rolle)
+do $$ begin
+  if exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'anlaesse' and column_name = 'braeutigam') then
+    alter table anlaesse rename column braeutigam to ehrengast;
+  end if;
+end $$;
+alter table anlaesse add column if not exists rolle text not null default 'braeutigam' check (rolle in ('braeutigam', 'geburtstag'));
+drop function if exists admin_anlass_setzen(text, text, text, text, integer);
+
+-- Umbenannte Namen: Handys, die noch den alten Namen nutzen, landen automatisch beim neuen
+create table if not exists aliase (
+  event text not null,
+  alt   text not null,
+  neu   text not null,
+  primary key (event, alt)
+);
+
+create table if not exists einstellungen (
+  schluessel text primary key,
+  wert       text not null
+);
+
+create table if not exists admin_fehlversuche (
+  zeit timestamptz not null default now()
+);
+
+alter table eintraege          enable row level security;
+alter table teilnehmer         enable row level security;
+alter table anlaesse           enable row level security;
+alter table aliase             enable row level security;
+alter table einstellungen      enable row level security;
+alter table admin_fehlversuche enable row level security;
+revoke all on eintraege, teilnehmer, anlaesse, aliase, einstellungen, admin_fehlversuche from anon, authenticated;
+revoke all on all sequences in schema public from anon, authenticated;
+
+-- ===================== Hilfsfunktionen (nicht von außen aufrufbar) =====================
+
+create or replace function name_norm(p text) returns text
+language sql immutable set search_path = public as $$
+  select btrim(regexp_replace(coalesce(p, ''), '\s+', ' ', 'g'))
+$$;
+
+create or replace function name_aufloesen(p_event text, p_name text) returns text
+language sql stable set search_path = public as $$
+  select coalesce((select neu from aliase where event = p_event and alt = p_name), p_name)
+$$;
+
+-- Prüft den Admin-Code. Nach 20 falschen Versuchen in 10 Minuten ist für 10 Minuten Schluss.
+create or replace function admin_ok(p_code text) returns boolean
+language plpgsql set search_path = public as $$
+begin
+  delete from admin_fehlversuche where zeit < now() - interval '1 day';
+  if (select count(*) from admin_fehlversuche where zeit > now() - interval '10 minutes') >= 20 then
+    raise exception 'Zu viele falsche Versuche. Bitte 10 Minuten warten.';
+  end if;
+  if exists (select 1 from einstellungen
+             where schluessel = 'admin_code'
+               and wert = encode(sha256(convert_to(coalesce(p_code, ''), 'UTF8')), 'hex')) then
+    return true;
+  end if;
+  insert into admin_fehlversuche default values;
+  return false;
+end $$;
+
+-- ===================== Lesen =====================
+
+-- Alles außer den Bildern in einem Abruf. e: [id, cid, name, getraenk, gramm, zeit_ms]
+create or replace function stand(p_event text) returns jsonb
+language sql stable security definer set search_path = public as $$
+  select jsonb_build_object(
+    'e',  coalesce((select jsonb_agg(jsonb_build_array(id, cid, name, getraenk, gramm,
+                                     (extract(epoch from erstellt) * 1000)::bigint) order by erstellt, id)
+                    from eintraege where event = p_event), '[]'::jsonb),
+    'a',  (select jsonb_build_object('titel', titel, 'ehrengast', ehrengast, 'rolle', rolle, 'tagwechsel', tagwechsel)
+           from anlaesse where event = p_event),
+    'al', coalesce((select jsonb_agg(jsonb_build_array(alt, neu)) from aliase where event = p_event), '[]'::jsonb),
+    'b',  coalesce((select jsonb_agg(jsonb_build_array(name, (extract(epoch from aktualisiert) * 1000)::bigint))
+                    from teilnehmer where event = p_event), '[]'::jsonb)
+  )
+$$;
+
+create or replace function bilder(p_event text) returns jsonb
+language sql stable security definer set search_path = public as $$
+  select coalesce(jsonb_agg(jsonb_build_array(name, bild)), '[]'::jsonb) from teilnehmer where event = p_event
+$$;
+
+-- ===================== Schreiben =====================
+
+-- Nimmt einen Stapel von Änderungen vom Handy an (auch nach langer Zeit ohne Netz).
+-- p_ops: [{"t":"neu","cid":"…","name":"Tom","k":"bier_gross","g":19.7,"zeit":"2026-12-12T21:14:00Z"},
+--         {"t":"weg","cid":"…"}]
+-- Kaputte Einzelteile werden übersprungen, damit der Rest durchgeht. Doppelt gesendete zählen einmal.
+create or replace function sync(p_event text, p_geraet uuid, p_ops jsonb) returns integer
+language plpgsql security definer set search_path = public as $$
+declare
+  op jsonb;
+  n  integer := 0;
+begin
+  if p_event is null or char_length(p_event) not between 1 and 40 or p_geraet is null then
+    raise exception 'Ungültiger Anlass';
+  end if;
+  if jsonb_typeof(p_ops) is distinct from 'array' or jsonb_array_length(p_ops) > 100 then
+    raise exception 'Ungültige Daten';
+  end if;
+  if (select count(*) from eintraege where geraet = p_geraet and eingetragen > now() - interval '1 minute') > 200
+     or (select count(*) from eintraege where event = p_event and eingetragen > now() - interval '1 minute') > 600 then
+    raise exception 'Zu viele Einträge in kurzer Zeit';
+  end if;
+
+  for op in select value from jsonb_array_elements(p_ops) loop
+    begin
+      if op->>'t' = 'neu' then
+        insert into eintraege (event, name, getraenk, gramm, cid, geraet, erstellt)
+        values (p_event,
+                name_aufloesen(p_event, name_norm(op->>'name')),
+                op->>'k',
+                (op->>'g')::numeric,
+                (op->>'cid')::uuid,
+                p_geraet,
+                least(now(), greatest(now() - interval '48 hours', coalesce((op->>'zeit')::timestamptz, now()))))
+        on conflict (cid) do nothing;
+        n := n + 1;
+      elsif op->>'t' = 'weg' then
+        delete from eintraege where cid = (op->>'cid')::uuid and geraet = p_geraet;
+        n := n + 1;
+      end if;
+    exception when others then
+      null;
+    end;
+  end loop;
+  return n;
+end $$;
+
+-- Bild setzen: neu anlegen oder ersetzen, aber nur vom selben Handy
+create or replace function bild_setzen(p_event text, p_name text, p_bild text, p_geraet uuid) returns boolean
+language plpgsql security definer set search_path = public as $$
+declare v_name text := name_aufloesen(p_event, name_norm(p_name));
+begin
+  insert into teilnehmer (event, name, bild, geraet)
+  values (p_event, v_name, p_bild, p_geraet)
+  on conflict (event, name) do update
+    set bild = excluded.bild, aktualisiert = now()
+    where teilnehmer.geraet = excluded.geraet;
+  return found;
+end $$;
+
+-- ===================== Admin =====================
+-- Der erste, der einen Code festlegt, ist Admin. Zurücksetzen im SQL-Editor:
+--   delete from einstellungen where schluessel = 'admin_code';
+
+create or replace function admin_status() returns text
+language sql stable security definer set search_path = public as $$
+  select case when exists (select 1 from einstellungen where schluessel = 'admin_code') then 'gesetzt' else 'offen' end
+$$;
+
+create or replace function admin_festlegen(p_code text) returns boolean
+language plpgsql security definer set search_path = public as $$
+begin
+  if char_length(coalesce(p_code, '')) < 6 then
+    raise exception 'Der Code braucht mindestens 6 Zeichen.';
+  end if;
+  insert into einstellungen (schluessel, wert)
+  values ('admin_code', encode(sha256(convert_to(p_code, 'UTF8')), 'hex'))
+  on conflict (schluessel) do nothing;
+  return found;
+end $$;
+
+create or replace function admin_pruefen(p_code text) returns boolean
+language plpgsql security definer set search_path = public as $$
+begin
+  return admin_ok(p_code);
+end $$;
+
+create or replace function admin_code_aendern(p_code text, p_neu text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+begin
+  if not admin_ok(p_code) then return jsonb_build_object('ok', false, 'fehler', 'Falscher Admin-Code'); end if;
+  if char_length(coalesce(p_neu, '')) < 6 then
+    return jsonb_build_object('ok', false, 'fehler', 'Der neue Code braucht mindestens 6 Zeichen.');
+  end if;
+  update einstellungen set wert = encode(sha256(convert_to(p_neu, 'UTF8')), 'hex') where schluessel = 'admin_code';
+  return jsonb_build_object('ok', true);
+end $$;
+
+create or replace function admin_eintrag_loeschen(p_code text, p_event text, p_id bigint) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare n integer;
+begin
+  if not admin_ok(p_code) then return jsonb_build_object('ok', false, 'fehler', 'Falscher Admin-Code'); end if;
+  delete from eintraege where id = p_id and event = p_event;
+  get diagnostics n = row_count;
+  return jsonb_build_object('ok', true, 'geloescht', n);
+end $$;
+
+-- Umbenennen; gibt es den neuen Namen schon, werden beide zusammengelegt.
+create or replace function admin_umbenennen(p_code text, p_event text, p_alt text, p_neu text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  v_alt text := name_norm(p_alt);
+  v_neu text := name_norm(p_neu);
+  n integer;
+  vorhanden boolean;
+begin
+  if not admin_ok(p_code) then return jsonb_build_object('ok', false, 'fehler', 'Falscher Admin-Code'); end if;
+  if char_length(v_neu) not between 1 and 24 then
+    return jsonb_build_object('ok', false, 'fehler', 'Der neue Name braucht 1 bis 24 Zeichen.');
+  end if;
+  if v_alt = v_neu then return jsonb_build_object('ok', true, 'verschoben', 0, 'zusammengelegt', false); end if;
+
+  vorhanden := exists (select 1 from eintraege where event = p_event and name = v_neu)
+            or exists (select 1 from teilnehmer where event = p_event and name = v_neu);
+
+  update eintraege set name = v_neu where event = p_event and name = v_alt;
+  get diagnostics n = row_count;
+
+  if exists (select 1 from teilnehmer where event = p_event and name = v_neu) then
+    delete from teilnehmer where event = p_event and name = v_alt;          -- Bild des Ziels bleibt
+  else
+    update teilnehmer set name = v_neu, aktualisiert = now() where event = p_event and name = v_alt;
+  end if;
+
+  update anlaesse set ehrengast = v_neu where event = p_event and ehrengast = v_alt;
+
+  delete from aliase where event = p_event and alt = v_neu;                 -- der neue Name ist jetzt echt
+  update aliase set neu = v_neu where event = p_event and neu = v_alt;      -- Ketten umbiegen
+  insert into aliase (event, alt, neu) values (p_event, v_alt, v_neu)
+    on conflict (event, alt) do update set neu = excluded.neu;
+  delete from aliase where event = p_event and alt = neu;
+
+  return jsonb_build_object('ok', true, 'verschoben', n, 'zusammengelegt', vorhanden);
+end $$;
+
+create or replace function admin_bild_loeschen(p_code text, p_event text, p_name text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare n integer;
+begin
+  if not admin_ok(p_code) then return jsonb_build_object('ok', false, 'fehler', 'Falscher Admin-Code'); end if;
+  delete from teilnehmer where event = p_event and name = name_norm(p_name);
+  get diagnostics n = row_count;
+  return jsonb_build_object('ok', true, 'geloescht', n);
+end $$;
+
+create or replace function admin_anlass_setzen(p_code text, p_event text, p_titel text, p_ehrengast text, p_rolle text, p_tagwechsel integer)
+returns jsonb
+language plpgsql security definer set search_path = public as $$
+begin
+  if not admin_ok(p_code) then return jsonb_build_object('ok', false, 'fehler', 'Falscher Admin-Code'); end if;
+  insert into anlaesse (event, titel, ehrengast, rolle, tagwechsel)
+  values (p_event, nullif(btrim(coalesce(p_titel, '')), ''), nullif(name_norm(p_ehrengast), ''), coalesce(p_rolle, 'braeutigam'), coalesce(p_tagwechsel, 6))
+  on conflict (event) do update
+    set titel = excluded.titel, ehrengast = excluded.ehrengast, rolle = excluded.rolle, tagwechsel = excluded.tagwechsel;
+  return jsonb_build_object('ok', true);
+end $$;
+
+create or replace function admin_anlass_loeschen(p_code text, p_event text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare n integer;
+begin
+  if not admin_ok(p_code) then return jsonb_build_object('ok', false, 'fehler', 'Falscher Admin-Code'); end if;
+  delete from eintraege where event = p_event;
+  get diagnostics n = row_count;
+  delete from teilnehmer where event = p_event;
+  delete from anlaesse where event = p_event;
+  delete from aliase where event = p_event;
+  return jsonb_build_object('ok', true, 'eintraege', n);
+end $$;
+
+-- ===================== Rechte =====================
+
+revoke all on function name_norm(text), name_aufloesen(text, text), admin_ok(text)
+  from public, anon, authenticated;
+
+revoke all on function
+  stand(text), bilder(text), sync(text, uuid, jsonb), bild_setzen(text, text, text, uuid),
+  admin_status(), admin_festlegen(text), admin_pruefen(text), admin_code_aendern(text, text),
+  admin_eintrag_loeschen(text, text, bigint), admin_umbenennen(text, text, text, text),
+  admin_bild_loeschen(text, text, text), admin_anlass_setzen(text, text, text, text, text, integer),
+  admin_anlass_loeschen(text, text)
+  from public;
+
+grant execute on function
+  stand(text), bilder(text), sync(text, uuid, jsonb), bild_setzen(text, text, text, uuid),
+  admin_status(), admin_festlegen(text), admin_pruefen(text), admin_code_aendern(text, text),
+  admin_eintrag_loeschen(text, text, bigint), admin_umbenennen(text, text, text, text),
+  admin_bild_loeschen(text, text, text), admin_anlass_setzen(text, text, text, text, text, integer),
+  admin_anlass_loeschen(text, text)
+  to anon, authenticated;
+
+notify pgrst, 'reload schema';

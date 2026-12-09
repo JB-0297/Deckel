@@ -1,0 +1,431 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#ffc629">
+<title>Der Deckel</title>
+<style>
+/* VOICE: laut, kumpelhaft, Kneipe am Samstagabend – aber sauber lesbar
+   IDEA: Bierdeckel mit Strichliste fürs Handy, Rennbahn für den Fernseher
+   PICTURE: Handy: Getränkekarte als Tipp-Kacheln. Fernseher: Bahnen, auf denen Comic-Köpfe nach vorn fahren
+   COLOUR and TYPE: Bier-Gelb, Schwarz als Tinte, Rot als Akzent; TV im Kneipendunkel; Arial Black + Systemschrift (keine externen Schriften)
+   LAYOUT: Handy eine Spalte, ab 900px zwei; TV: Kopfzeile mit QR, Bahnen, Ticker unten */
+:root{--schwer:"Arial Black",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color-scheme:light dark;--bg:light-dark(#ffc629,#17130a);--ink:light-dark(#1b1300,#fff3cf);--card:light-dark(#fff8e1,#262012);--line:light-dark(#1b1300,#ffd24a);--mute:light-dark(#5c4a10,#c9b27a);--acc:light-dark(#d62a17,#ff6a4d);--fill:light-dark(#ffc629,#ffd24a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+h1,h2,h3,.big{font-family:var(--schwer);font-weight:900;line-height:1.05;text-wrap:balance;margin:0}
+h2{font-size:22px;margin-bottom:12px}h3{font-size:18px;margin-bottom:8px}
+button,select,input{font:inherit;color:inherit}button{cursor:pointer}
+button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible,label:focus-within{outline:3px solid var(--acc);outline-offset:2px}
+.mute{color:var(--mute);font-size:14px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="p-bier"><path d="M30 17h4a5 5 0 0 1 5 5v9a5 5 0 0 1-5 5h-4" fill="none" stroke="#1b1300" stroke-width="3"/><rect x="5" y="12" width="25" height="33" rx="3" fill="#f2a900" stroke="#1b1300" stroke-width="3"/><path d="M11 20v19M17.5 20v19M24 20v19" stroke="#ffd66b" stroke-width="2"/><path d="M4 15c0-6 5-8 8-6 2-4 9-4 11 0 3-2 8 0 8 5 0 3-3 4-5 3H7c-2 0-3-1-3-2z" fill="#fff" stroke="#1b1300" stroke-width="2.5"/></symbol>
+  <symbol id="p-mische"><path d="M23 16 31 2" stroke="#1b1300" stroke-width="3.5" stroke-linecap="round"/><path d="M6 12h28l-4 34H10z" fill="#e0301e" stroke="#1b1300" stroke-width="3" stroke-linejoin="round"/><path d="M7.5 19h25" stroke="#fff" stroke-width="3"/></symbol>
+  <symbol id="p-shot"><path d="M8 16h24l-3 29H11z" fill="#f4fbff"/><path d="M10 26h20l-2 17H12z" fill="#9a5a14"/><path d="M8 16h24l-3 29H11z" fill="none" stroke="#1b1300" stroke-width="3" stroke-linejoin="round"/><path d="M12 21v6" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/></symbol>
+  <symbol id="p-krone"><path d="M3 22 1 6l10 7 9-11 9 11 10-7-2 16z" fill="#ffc629" stroke="#1b1300" stroke-width="2.5" stroke-linejoin="round"/></symbol>
+  <symbol id="p-fliege"><path d="M2 2 17 9.5 2 17zM38 2 23 9.5 38 17z" fill="#d62a17" stroke="#1b1300" stroke-width="2.4" stroke-linejoin="round"/><rect x="15.5" y="5" width="9" height="9" rx="2.5" fill="#ff5a3c" stroke="#1b1300" stroke-width="2.4"/></symbol>
+  <symbol id="p-zylinder"><path d="M10 3h20v22H10z" fill="#1b1300" stroke="#fff8e1" stroke-width="1.5"/><path d="M10.8 17h18.4v5H10.8z" fill="#d62a17"/><ellipse cx="20" cy="27" rx="18" ry="5" fill="#1b1300" stroke="#fff8e1" stroke-width="1.5"/><path d="M14 6v9" stroke="#6b5a3a" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="p-partyhut"><path d="M15 5 27 36H3z" fill="#2f9bff"/><path d="M10 19 21 26M7 28 24 34M13 12 18 15" stroke="#ffc629" stroke-width="3"/><path d="M15 5 27 36H3z" fill="none" stroke="#1b1300" stroke-width="2.5" stroke-linejoin="round"/><circle cx="15" cy="5" r="4.5" fill="#e0301e" stroke="#1b1300" stroke-width="2.2"/></symbol>
+  <symbol id="p-ballon"><path d="M12 30c-1 4 2 6 0 13" fill="none" stroke="#1b1300" stroke-width="1.8"/><ellipse cx="12" cy="14" rx="10" ry="12.5" fill="#e0301e" stroke="#1b1300" stroke-width="2.4"/><path d="M9.5 26.5h5l-2.5 3z" fill="#e0301e" stroke="#1b1300" stroke-width="1.8" stroke-linejoin="round"/><ellipse cx="8" cy="9" rx="2.5" ry="4" fill="#fff" opacity=".6"/></symbol>
+</svg>
+
+<style>
+.av{--s:44px;position:relative;display:inline-block;flex:none;width:var(--s);height:var(--s);vertical-align:middle}
+.av img,.av .ph{display:block;width:100%;height:100%;border-radius:50%;border:max(2px,calc(var(--s)*.06)) solid var(--rand,#1b1300);object-fit:cover;background:#fff}
+.av .ph{display:grid;place-items:center;font:900 calc(var(--s)*.38)/1 var(--schwer);color:#1b1300;background:radial-gradient(circle,rgba(0,0,0,.16) 1.4px,transparent 1.6px) 0 0/7px 7px,hsl(var(--hue) 85% 62%)}
+.av.g-bier{--rand:#f2a900}.av.g-mische{--rand:#e0301e}.av.g-shot{--rand:#9a5a14}
+.av .prop{position:absolute;right:-22%;bottom:-12%;width:52%;height:62%;filter:drop-shadow(1px 2px 0 rgba(0,0,0,.35))}
+.av .krone{position:absolute;left:22%;top:-30%;width:56%;height:36%;transform:rotate(-8deg)}
+.av .fliege{position:absolute;left:4%;bottom:-8%;width:50%;height:25%;transform:rotate(-10deg);filter:drop-shadow(1px 2px 0 rgba(0,0,0,.3))}
+.av .zylinder{position:absolute;left:-14%;top:-30%;width:58%;height:48%;transform:rotate(-16deg);filter:drop-shadow(1px 2px 0 rgba(0,0,0,.3))}
+.av .partyhut{position:absolute;left:-6%;top:-42%;width:40%;height:54%;transform:rotate(-22deg);filter:drop-shadow(1px 2px 0 rgba(0,0,0,.3))}
+.av .ballon{position:absolute;right:-30%;top:-36%;width:34%;height:62%;transform:rotate(10deg)}
+.av.gast .krone{left:46%;transform:rotate(10deg)}
+.tagb{display:inline-block;margin-left:6px;padding:0 8px;border-radius:99px;background:var(--acc);color:#fff;font:700 12px/1.6 system-ui,sans-serif;vertical-align:middle;white-space:nowrap}
+.wartet{display:inline-block;margin-left:6px;padding:0 6px;border:1.5px dashed var(--mute);border-radius:99px;color:var(--mute);font-size:12px;font-weight:700;line-height:1.5}
+.knopf{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 16px;border:2px solid var(--line);border-radius:10px;background:var(--ink);color:var(--card);font-weight:700;text-decoration:none;cursor:pointer;text-align:center}
+.knopf.hell{background:transparent;color:var(--ink)}
+.knopf.rot{background:var(--acc);border-color:var(--acc);color:#fff}
+.knopf:disabled{opacity:.45;cursor:default}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{display:inline-flex;align-items:center;gap:8px;min-height:44px;max-width:100%;padding:4px 14px;border:2px solid var(--line);border-radius:99px;background:transparent;font-weight:600}
+.chip:has(.av){padding-left:4px}
+.chip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chip .av{--s:32px}.chip .av svg{display:none}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--card)}
+.liste{list-style:none;margin:10px 0 0;padding:0}
+.liste li{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-top:1px dashed var(--mute);font-size:15px}
+.liste time{color:var(--mute);font-variant-numeric:tabular-nums;margin-right:6px}
+.weg{min-height:36px;min-width:44px;padding:0 10px;border:2px solid var(--line);border-radius:8px;background:transparent;font-size:13px;font-weight:600}
+.qr svg{display:block;width:100%;height:100%;border-radius:10px}
+</style>
+
+<!-- ===================== Handy ===================== -->
+<div id="eingabe">
+<style>
+.wrap{max-width:1240px;margin:0 auto;padding:16px max(4vw,14px) 48px}
+.box{background:var(--card);border:3px solid var(--line);border-radius:14px;box-shadow:4px 4px 0 var(--line);padding:16px;margin-bottom:18px}
+.kopf{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:4px 0 16px}
+.kopf h1{font-size:clamp(36px,9vw,52px)}
+.evt{display:inline-block;max-width:100%;background:var(--ink);color:var(--bg);font-weight:700;font-size:14px;padding:2px 10px;border-radius:99px;margin-bottom:6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.kopfr{display:flex;flex-direction:column;gap:10px;align-items:flex-start;max-width:32em}
+.kopfr p{margin:0}
+.knoepfe{display:flex;flex-wrap:wrap;gap:8px}
+.netz{border-radius:10px;padding:8px 12px;font-size:14px;font-weight:700;margin-bottom:16px;background:#ff9f1c;color:#1b1300;border:2px solid #1b1300}
+.netz.aus{background:var(--card);color:var(--ink);border-color:var(--mute)}
+.demo{background:var(--acc);color:#fff;border-radius:10px;padding:8px 12px;font-size:14px;margin-bottom:16px}
+.qrbox{display:flex;gap:18px;align-items:center;flex-wrap:wrap}
+.qrbox .qr{width:180px;height:180px;flex:none}
+.qrbox>div:last-child{flex:1;min-width:200px}
+.qrbox .link{font-weight:700;overflow-wrap:anywhere;margin:6px 0 10px}
+.grid{display:grid;gap:18px}
+@media(min-width:900px){.grid{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);align-items:start}}
+.neu{display:flex;gap:8px;margin-top:10px}
+.neu input,.zeile input,.zeile select,.formular input,.formular select{flex:1;font-size:16px;min-height:44px;padding:8px 12px;border:2px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)}
+.foto{display:flex;gap:16px;align-items:center;margin-top:14px;padding-top:14px;border-top:2px dashed var(--mute)}
+.foto .av{--s:96px}
+#fotoav{flex:none;line-height:0}
+.foto p{margin:4px 0 10px}
+.shake{animation:shake .4s}
+@keyframes shake{25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+.puls{animation:puls 1s 3}
+@keyframes puls{50%{box-shadow:0 0 0 6px var(--acc)}}
+</style>
+<div class="wrap">
+<header class="kopf">
+  <div><span class="evt" id="evt">JGA</span><h1>Der Deckel</h1></div>
+  <div class="kopfr">
+    <p class="mute">Tipp an, was du getrunken hast. Gezählt wird in <b>Bier</b>: 1 = ein großes Bier (0,5 l). Alles andere wird nach seinem Alkohol umgerechnet.</p>
+    <div class="knoepfe">
+      <a class="knopf" href="#tafel">Rennen für den Fernseher</a>
+      <button class="knopf hell" id="qrauf" aria-expanded="false">QR-Code zum Mitmachen</button>
+    </div>
+  </div>
+</header>
+<div class="netz" id="netz" role="status" hidden></div>
+<div class="demo" id="demo" hidden>Demo-Modus mit Beispieldaten: Alles bleibt nur in diesem Browser.</div>
+
+<section class="box qrbox" id="qrbox" hidden>
+  <div class="qr" id="qrhandy"></div>
+  <div>
+    <h2>Mitmachen</h2>
+    <p class="mute" style="margin:0">Lass die anderen den Code mit der Handykamera scannen.</p>
+    <p class="link" id="qrlink"></p>
+    <button class="knopf" id="kopieren">Link kopieren</button>
+  </div>
+</section>
+
+<div class="grid">
+<div>
+<section class="box" id="wer">
+  <h2>Wer bist du?</h2>
+  <div class="chips" id="namen"></div>
+  <form class="neu" id="neuform"><input id="neuname" maxlength="24" placeholder="Neuer Name" autocomplete="off" aria-label="Neuer Name"><button class="knopf">Dazu</button></form>
+  <div class="foto" id="foto" hidden>
+    <span id="fotoav"></span>
+    <div>
+      <b>Dein Comic-Kopf fürs Rennen</b>
+      <p class="mute" id="fotostatus">Mach ein Selfie oder wähl ein Foto. Es wird comic-mäßig gezeichnet, und auf der Tafel hast du immer dein aktuelles Getränk in der Hand.</p>
+      <label class="knopf" id="fotoknopf"><span id="fotolabel">Foto machen</span><input type="file" accept="image/*" id="datei" hidden></label>
+    </div>
+  </div>
+</section>
+
+<style>
+.karte{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.dr{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;padding:12px 7px 7px;border:3px solid var(--line);border-radius:14px;background:var(--bg)}
+.dr svg{width:44px;height:52px;filter:drop-shadow(2px 3px 0 rgba(0,0,0,.25))}
+.dr>b{display:block;font:900 clamp(18px,5vw,24px)/1.1 var(--schwer)}
+.opts{display:flex;flex-direction:column;gap:6px;width:100%;flex:1}
+.opt{position:relative;flex:1;display:flex;flex-direction:column;justify-content:center;align-items:center;width:100%;min-height:58px;padding:6px 2px;border:2px solid var(--line);border-radius:10px;background:var(--card);overflow:hidden;transition:transform .1s}
+.opt:active{transform:scale(.95)}
+.opt span{font-weight:700;font-size:16px;line-height:1.15}
+.opt small{color:var(--mute);font-size:13px;line-height:1.25;white-space:nowrap}
+.opt.pop::after{content:"";position:absolute;inset:0;background:var(--fill);opacity:.6;animation:fill .6s ease-out forwards;transform-origin:bottom}
+@keyframes fill{from{transform:scaleY(0)}60%{transform:scaleY(1)}to{transform:scaleY(1);opacity:0}}
+.rundeauf{margin-top:12px;width:100%}
+.runde{margin-top:14px;padding-top:14px;border-top:2px dashed var(--mute)}
+.runde p{margin:12px 0 8px}
+.rundezeile{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.runde .voll{width:100%;margin-top:14px}
+</style>
+<section class="box">
+  <h2>Was hast du getrunken?</h2>
+  <div class="karte" id="karte"></div>
+  <button class="knopf hell rundeauf" id="rundeauf" aria-expanded="false">Runde schmeißen</button>
+  <div class="runde" id="runde" hidden>
+    <h3>Runde schmeißen</h3>
+    <p class="mute">Was gibt's?</p>
+    <div class="chips" id="rundegetraenk"></div>
+    <div class="rundezeile"><p class="mute">Für wen?</p><button class="chip" id="rundealle" aria-pressed="false">Alle</button></div>
+    <div class="chips" id="rundenamen"></div>
+    <button class="knopf voll" id="rundelos" disabled>Getränk und Leute wählen</button>
+  </div>
+</section>
+
+<style>
+.mein{display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+.mein .big{font-size:clamp(44px,12vw,64px)}
+.mein .av{--s:64px}
+.mein>div{flex:1;min-width:160px}
+.striche{font-family:var(--schwer);font-weight:900;letter-spacing:2px;font-size:20px;word-break:break-all;margin-top:6px}
+</style>
+<section class="box">
+  <h2 id="meintitel">Dein Deckel</h2>
+  <div id="meininhalt" class="mute">Wähl oben deinen Namen.</div>
+</section>
+</div>
+
+<div>
+<style>
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin:-2px 0 12px}
+.tab{min-height:40px;padding:0 14px;border:2px solid var(--line);border-radius:99px;background:transparent;font-weight:700}
+.tab[aria-selected=true]{background:var(--ink);color:var(--card)}
+.periodetext{margin:0 0 6px;font-weight:700}
+.reihe{display:grid;grid-template-columns:28px 44px minmax(0,1fr) auto;gap:4px 10px;align-items:center;padding:10px 0;border-top:2px solid var(--line)}
+.reihe:first-of-type{border-top:0}
+.rang{font-family:var(--schwer);font-weight:900;font-size:22px;text-align:center}
+.nm{font-weight:700;font-size:17px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wert{font-family:var(--schwer);font-weight:900;font-size:22px;text-align:right;white-space:nowrap}
+.wert small{font-family:system-ui,sans-serif;font-size:13px;font-weight:600;color:var(--mute)}
+.balken{grid-column:3/5;height:12px;border:2px solid var(--line);border-radius:99px;overflow:hidden}
+.balken i{display:block;height:100%;background:var(--fill)}
+.reihe.eins .balken i{background:var(--acc)}
+.mix{grid-column:3/5;font-size:13px;color:var(--mute)}
+.titel{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:14px}
+.titel div{border:2px solid var(--line);border-radius:12px;padding:10px 12px}
+.titel b{display:block;font-size:13px;color:var(--mute)}
+.titel span{font-weight:700}
+.sieger{list-style:none;margin:0;padding:0}
+.sieger li{display:grid;grid-template-columns:6.5em 36px minmax(0,1fr) auto;gap:4px 10px;align-items:center;padding:8px 0;border-top:1px dashed var(--mute)}
+.sieger li:first-child{border-top:0}
+.sieger .av{--s:36px}
+.sieger .tg{font-weight:700}
+.sieger small{grid-column:3/5;margin-top:-6px;color:var(--mute);font-size:13px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:6px 4px;border-bottom:1px solid var(--mute);vertical-align:top}
+td.n,th.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+details summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center}
+.scroll{overflow-x:auto}
+.fuss{text-align:center;margin:8px auto 0;max-width:40em}
+.fuss a{color:var(--mute);font-size:14px}
+</style>
+<section class="box">
+  <h2>Die Tafel</h2>
+  <div class="tabs" id="tabs" role="tablist" aria-label="Wertung" hidden></div>
+  <p class="periodetext" id="periodetext"></p>
+  <div id="rangliste"><p class="mute">Lade …</p></div>
+  <div class="titel" id="titel"></div>
+  <p class="mute" id="stand" style="margin:12px 0 0"></p>
+</section>
+<section class="box" id="siegerbox" hidden>
+  <h2>Abendsieger</h2>
+  <ul class="sieger" id="sieger"></ul>
+</section>
+<section class="box">
+  <h2>Zuletzt bestellt</h2>
+  <ul class="liste" id="verlauf"></ul>
+  <a class="knopf hell" href="#verlauf" style="margin-top:12px;width:100%">Alle Einträge</a>
+</section>
+<section class="box">
+  <details>
+    <summary>So wird gezählt</summary>
+    <p class="mute">Gramm Alkohol = Menge in ml × Vol.-% × 0,789 g/ml, geteilt durch die 19,7 g eines großen Biers. Ein Abend läuft von <span id="wechseltext">6 Uhr</span> bis zur selben Uhrzeit am nächsten Morgen. Das Bier um 2 Uhr nachts zählt also noch zum Abend davor.</p>
+    <div class="scroll"><table><thead><tr><th>Getränk</th><th>Annahme</th><th class="n">g</th><th class="n">Bier</th></tr></thead><tbody id="umrechnung"></tbody></table></div>
+  </details>
+</section>
+</div>
+</div>
+<footer class="fuss"><a href="#admin">Admin</a></footer>
+</div>
+</div>
+
+<!-- ===================== Fernseher ===================== -->
+<div id="tv" hidden>
+<style>
+body.tv{--bg:#14110a;--ink:#fff3cf;--card:#211b0f;--line:#ffd24a;--mute:#c2ab74;--acc:#ff5a3c;--fill:#ffc629;--lh:clamp(64px,10.5vh,132px);--info:clamp(220px,25vw,480px);background:var(--bg);color:var(--ink);color-scheme:dark}
+#tv{min-height:100vh;padding-bottom:calc(5vh + 48px)}
+.tvkopf{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:3vw;align-items:center;padding:2.2vh 2.5vw 1.2vh}
+.tvkopf h1{font-size:clamp(28px,3.4vw,68px)}
+#tv .evt{background:var(--fill);color:#1b1300;font-size:clamp(13px,1vw,20px);padding:2px 12px}
+.periode{display:flex;align-items:baseline;gap:.6em;flex-wrap:wrap;margin-top:.5vh}
+.periode b{font:900 clamp(18px,1.9vw,38px)/1.1 var(--schwer);color:var(--fill)}
+.periode span{font-size:clamp(13px,1.1vw,22px);color:var(--mute)}
+.wechsel{width:min(340px,22vw);height:5px;margin-top:.8vh;border-radius:99px;background:rgba(255,210,74,.18);overflow:hidden}
+.wechsel i{display:block;height:100%;width:0;background:var(--fill)}
+@keyframes fuellen{to{width:100%}}
+.tvzahlen{display:flex;flex-wrap:wrap;gap:.4em 1.6em;margin-top:1vh;font-size:clamp(13px,1.1vw,22px);color:var(--mute)}
+.tvzahlen b{font:900 clamp(16px,1.6vw,32px) var(--schwer);color:var(--ink)}
+.koenig{display:flex;align-items:center;gap:1.4vw;justify-self:center}
+.koenig .av{--s:clamp(64px,10vh,128px)}
+.koenig small{display:block;font-size:clamp(13px,1vw,20px);color:var(--fill);font-weight:700}
+.koenig .big{font-size:clamp(26px,3.4vw,72px)}
+.koenig span{font-size:clamp(14px,1.2vw,24px);color:var(--mute)}
+.tvqr{justify-self:end;display:flex;flex-direction:column;align-items:center;gap:.5vh;font-weight:700;font-size:clamp(13px,1.05vw,21px);color:var(--fill)}
+.tvqr .qr{width:clamp(110px,17vh,230px);height:clamp(110px,17vh,230px)}
+.tvtitel{display:flex;flex-wrap:wrap;gap:.8vw;padding:0 2.5vw 1.6vh;font-size:clamp(13px,1.05vw,21px)}
+.tvtitel div{border:2px solid rgba(255,210,74,.35);border-radius:99px;padding:.3em 1em}
+.tvtitel div.abend{border-style:dashed}
+.tvtitel b{color:var(--fill);margin-right:.4em}
+.tvtitel span{opacity:.7}
+.tvdemo{margin:0 2.5vw 1vh;font-size:14px;color:var(--acc)}
+@media(max-width:700px){body.tv{--info:132px}.tvkopf{grid-template-columns:1fr;gap:12px}.koenig,.tvqr{justify-self:start}.tvinfo .mix{display:none}}
+</style>
+<div class="tvkopf">
+  <div>
+    <span class="evt" id="tvevt">JGA</span>
+    <h1>Der Deckel</h1>
+    <div class="periode"><b id="tvperiode">Heute Abend</b><span id="tvtag"></span></div>
+    <div class="wechsel" id="tvwechselbox" hidden><i id="tvwechsel"></i></div>
+    <div class="tvzahlen" id="tvzahlen"></div>
+  </div>
+  <div class="koenig" id="tvkoenig"></div>
+  <div class="tvqr"><div class="qr" id="qrtv"></div><span>Scannen und mitmachen</span></div>
+</div>
+<div class="tvtitel" id="tvtitel"></div>
+<p class="tvdemo" id="tvdemo" hidden>Demo: Hier werden alle paar Sekunden Getränke simuliert, damit du das Rennen in Bewegung siehst.</p>
+
+<style>
+#rennen{position:relative;margin:0 2.5vw;padding-top:clamp(26px,4vh,48px)}
+#skala{position:absolute;top:0;bottom:0;left:var(--info);right:0;pointer-events:none}
+#skala i{position:absolute;top:0;bottom:0;border-left:2px dashed rgba(255,210,74,.16);transition:left 1.4s cubic-bezier(.5,0,.2,1)}
+#skala b{position:absolute;top:0;transform:translateX(-50%);font:900 clamp(12px,1vw,20px) var(--schwer);color:var(--mute);white-space:nowrap}
+#strecke{position:relative}
+.tvleer{font-size:clamp(16px,1.6vw,30px);color:var(--mute);text-align:center;padding:6vh 0}
+.bahn{position:absolute;left:0;right:0;height:var(--lh);display:grid;grid-template-columns:var(--info) minmax(0,1fr);transition:top 1.3s cubic-bezier(.5,0,.2,1);border-radius:12px}
+.bahn.u{background:rgba(255,210,74,.045)}
+.bahn.gast{box-shadow:inset 4px 0 0 var(--acc)}
+.tvinfo{display:grid;grid-template-columns:2em minmax(0,1fr) auto;align-items:center;column-gap:.7vw;padding:0 1.2vw 0 .6vw;font-size:clamp(14px,1.35vw,28px);line-height:1.15}
+.tvinfo .rang{grid-row:1/3;font:900 1.7em var(--schwer);text-align:center}
+.tvinfo .nm{display:flex;align-items:center;gap:.3em;font-weight:700;font-size:1.2em;align-self:end;white-space:nowrap}
+.tvinfo .nm b{overflow:hidden;text-overflow:ellipsis}
+.tvinfo .tagb{font-size:.5em}
+.tvinfo .wert{grid-row:1/3;grid-column:3;font:900 1.6em var(--schwer);font-variant-numeric:tabular-nums}
+.tvinfo .mix{grid-column:2;font-size:.68em;color:var(--mute);align-self:start;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bahn.eins .rang,.bahn.eins .wert{color:var(--fill)}
+.track{position:relative;border-left:3px solid rgba(255,210,74,.3)}
+.spur{position:absolute;left:0;top:50%;height:26%;transform:translateY(-50%);border-radius:0 99px 99px 0;background:linear-gradient(90deg,rgba(255,198,41,0),rgba(255,198,41,.55));transition:width 1.4s cubic-bezier(.5,0,.2,1)}
+.eins .spur{background:linear-gradient(90deg,rgba(255,90,60,0),rgba(255,90,60,.75))}
+.fahrer{position:absolute;top:50%;transform:translate(-50%,-50%);transition:left 1.4s cubic-bezier(.5,0,.2,1)}
+.fahrer .av{--s:calc(var(--lh)*.76)}
+.ab .fahrer{opacity:.5;filter:grayscale(.8)}
+.ab .spur{opacity:0}
+.abtext{position:absolute;left:calc(3% + var(--lh)*.55);top:50%;transform:translateY(-50%);color:var(--mute);font-size:clamp(12px,1vw,19px);white-space:nowrap}
+.plus{position:absolute;left:50%;top:-6%;font:900 clamp(16px,1.8vw,36px) var(--schwer);color:var(--fill);text-shadow:2px 2px 0 #000;white-space:nowrap;animation:hoch 2s forwards;pointer-events:none}
+@keyframes hoch{from{opacity:0;transform:translate(-50%,10px)}15%{opacity:1}to{opacity:0;transform:translate(-50%,-50px)}}
+.hopp .av{animation:hopp .6s}
+@keyframes hopp{40%{transform:translateY(-22%) rotate(-8deg)}}
+.flash{animation:flash 2s}
+@keyframes flash{0%,50%{background:rgba(255,90,60,.32)}}
+#banner{position:fixed;bottom:calc(1.2vh + clamp(14px,1.25vw,26px)*1.5 + 3vh);left:50%;z-index:5;transform:translate(-50%,calc(100% + 12vh));background:var(--acc);color:#fff;font:900 clamp(20px,2.6vw,54px)/1.1 var(--schwer);padding:.4em .9em;border:3px solid #1b1300;border-radius:14px;box-shadow:5px 5px 0 #1b1300;transition:transform .45s cubic-bezier(.3,1.4,.5,1);text-align:center;max-width:92vw}
+#banner.an{transform:translate(-50%,0)}
+#ticker{position:fixed;left:0;right:0;bottom:0;display:flex;gap:3vw;align-items:center;background:var(--fill);color:#1b1300;padding:1.1vh 2.5vw;font-size:clamp(14px,1.25vw,26px);white-space:nowrap;overflow:hidden}
+#ticker span{flex:none}
+#ticker b{font-family:var(--schwer);font-weight:900}
+#ticker .aus{background:#1b1300;color:var(--fill);padding:0 .6em;border-radius:6px;font-weight:700}
+.tvnav{position:fixed;right:10px;bottom:calc(1.2vh + clamp(14px,1.25vw,26px)*1.5 + 12px);display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;opacity:.3;transition:opacity .3s;z-index:6}
+.tvnav:hover,.tvnav:focus-within{opacity:1}
+.tvnav a,.tvnav button{min-height:40px;padding:0 12px;display:inline-flex;align-items:center;border:2px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font-size:14px;font-weight:700;text-decoration:none}
+.tvnav button[aria-pressed=true]{background:var(--fill);color:#1b1300}
+</style>
+<div id="rennen"><div id="skala"></div><div id="strecke"></div><p class="tvleer" id="tvleer" hidden>Noch keine Getränke. Code scannen und los geht's!</p></div>
+<div id="banner" role="status"></div>
+<div class="tvnav">
+  <button data-modus="auto">Automatisch</button><button data-modus="heute">Heute</button><button data-modus="alle">Wochenende</button>
+  <button id="vollbild">Vollbild</button><a href="#">Zur Eingabe</a>
+</div>
+<div id="ticker"></div>
+</div>
+
+<!-- ===================== Admin ===================== -->
+<div id="admin" hidden>
+<style>
+.schmal{max-width:760px}
+.meldung{position:sticky;top:8px;z-index:4;margin:0 0 16px;padding:10px 14px;border-radius:10px;background:var(--ink);color:var(--card);font-weight:700}
+.meldung.fehler{background:var(--acc);color:#fff}
+.zeile{display:flex;gap:8px;flex-wrap:wrap}
+.zeile input,.zeile select{min-width:140px}
+.formular{display:grid;gap:12px}
+.formular label{display:grid;gap:4px;font-weight:700;font-size:14px}
+.person{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:10px 0;border-top:1px dashed var(--mute)}
+.person:first-child{border-top:0}
+.pinfo{flex:1;min-width:140px}
+.pinfo small{display:block;color:var(--mute);font-size:13px}
+.paktion{display:flex;gap:6px;flex-wrap:wrap}
+.person form{margin-top:6px}
+.hinweis{color:var(--acc)!important;font-weight:700}
+.gefahr{border-color:var(--acc);box-shadow:4px 4px 0 var(--acc)}
+</style>
+<div class="wrap schmal">
+  <header class="kopf"><div><span class="evt">Admin</span><h1>Der Deckel</h1></div><a class="knopf hell" href="#">Zur Eingabe</a></header>
+  <p class="meldung" id="adminmeldung" role="status" hidden></p>
+  <section class="box" id="adminlogin">
+    <h2 id="adminlogintitel">Admin</h2>
+    <p class="mute" id="adminloginhinweis">Lade …</p>
+    <form class="zeile" id="adminform"><input type="password" id="admincode" autocomplete="current-password" aria-label="Admin-Code" placeholder="Admin-Code"><button class="knopf" id="adminknopf">Entsperren</button></form>
+  </section>
+  <div id="adminbereich" hidden>
+    <section class="box">
+      <h2>Anlass <span id="adminevent"></span></h2>
+      <form class="formular" id="anlassform">
+        <label>Titel <input id="aTitel" maxlength="40" placeholder="z. B. JGA Tom"></label>
+        <label>Ehrengast <select id="aGast"></select></label>
+        <label>Rolle <select id="aRolle"><option value="braeutigam">Bräutigam (Fliege und Zylinder)</option><option value="geburtstag">Geburtstagskind (Partyhut und Luftballon)</option></select></label>
+        <label>Neuer Abend ab <select id="aWechsel"></select></label>
+        <button class="knopf">Speichern</button>
+      </form>
+    </section>
+    <section class="box">
+      <h2>Teilnehmer</h2>
+      <p class="mute">Umbenennen auf einen Namen, den es schon gibt, legt beide zusammen. Handys mit dem alten Namen tragen danach automatisch beim neuen ein.</p>
+      <div id="adminleute"></div>
+    </section>
+    <section class="box">
+      <h2>Einträge</h2>
+      <div class="zeile"><select id="fName" aria-label="Name"></select><select id="fTag" aria-label="Abend"></select></div>
+      <ul class="liste" id="adminliste"></ul>
+    </section>
+    <section class="box">
+      <h2>Admin-Code ändern</h2>
+      <form class="zeile" id="codeform"><input type="password" id="neuercode" autocomplete="new-password" placeholder="Neuer Code (mind. 6 Zeichen)" aria-label="Neuer Admin-Code"><button class="knopf">Ändern</button></form>
+    </section>
+    <section class="box gefahr">
+      <h2>Anlass löschen</h2>
+      <p>Löscht alle Einträge, Fotos und Einstellungen von <b id="loeschevent"></b>. Das lässt sich nicht rückgängig machen. Tipp zum Bestätigen den Namen des Anlasses ein.</p>
+      <form class="zeile" id="loeschform"><input id="loeschname" autocomplete="off" aria-label="Name des Anlasses zum Bestätigen"><button class="knopf rot">Endgültig löschen</button></form>
+    </section>
+    <button class="knopf hell" id="adminraus">Abmelden</button>
+  </div>
+</div>
+</div>
+
+<!-- ===================== Alle Einträge ===================== -->
+<div id="alle" hidden>
+<div class="wrap schmal">
+  <header class="kopf"><div><span class="evt" id="alleevt">JGA</span><h1>Alle Einträge</h1></div><a class="knopf hell" href="#">Zurück</a></header>
+  <section class="box">
+    <div class="zeile"><select id="vName" aria-label="Name"></select><select id="vTag" aria-label="Abend"></select></div>
+    <p class="mute" id="vSumme" style="margin:12px 0 0"></p>
+    <ul class="liste" id="vListe"></ul>
+  </section>
+</div>
+</div>
+
+<style>
+.toast{position:fixed;left:50%;bottom:max(16px,env(safe-area-inset-bottom));transform:translate(-50%,150%);background:var(--ink);color:var(--card);border-radius:12px;padding:8px 8px 8px 14px;display:flex;gap:12px;align-items:center;box-shadow:0 6px 20px rgba(0,0,0,.3);transition:transform .25s;max-width:calc(100% - 24px);z-index:9}
+.toast.an{transform:translate(-50%,0)}
+.toast button{min-height:40px;padding:0 12px;border:2px solid var(--card);border-radius:8px;background:transparent;color:var(--card);font-weight:700;white-space:nowrap}
+</style>
+<div class="toast" id="toast" role="status"><span id="toasttext"></span><button id="undo">Rückgängig</button></div>
+
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
