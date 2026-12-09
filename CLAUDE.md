@@ -17,13 +17,17 @@ Sprache in Code, UI und Commits: **Deutsch**. Fast nur auf dem Smartphone benutz
 ## Datenbank
 
 - Tabellen `eintraege`, `teilnehmer` (angemeldete Namen, optional Selfie als JPEG-Data-URL, 320 × 320), `anlaesse` (titel,
-  ehrengast, rolle, tagwechsel, angelegt), `aliase` (umbenannte Namen), `einstellungen` (Hash des Admin-Codes), `admin_fehlversuche`.
+  ehrengast, rolle, tagwechsel, angelegt), `aliase` (umbenannte Namen), `einstellungen` (Hash des Admin-Codes), `admin_fehlversuche`,
+  `loeschungen` (wann ein Anlass gelöscht wurde).
 - RLS an, keine Policies, keine Rechte für anon: Zugriff nur über RPC-Funktionen (`stand`, `bilder`, `sync`,
   `bild_setzen`, `admin_*`). Die Supabase-Warnungen „SECURITY DEFINER executable by anon“ sind gewollt.
 - `sync` nimmt Stapel von `{t:"neu"|"weg"|"name", cid, …}`. `cid` ist eindeutig, Wiederholungen sind harmlos.
   `name` meldet einen Namen an, sobald jemand ihn auf seinem Handy wählt (`ueber: true` übernimmt ihn von einem anderen Handy).
   `name_pruefen` sagt dem Handy vorher, ob der Name schon woanders läuft (ohne Geräte-Kennungen zu verraten).
 - Anlass = Kennung in `?e=…` (Standard `jga`). Neue Anlässe legt der Admin über `admin_anlass_anlegen` an.
+- Löschen: `admin_anlass_loeschen` entfernt alles und trägt die Zeit in `loeschungen` ein. `stand` liefert sie als `g`.
+  Handys schicken ihren letzten `g` mit (`p_gen`); ist der Anlass seitdem gelöscht, lehnt `sync` mit -1 ab und das
+  Handy vergisst den Anlass (`lokalZuruecksetzen`). So melden alte Handys keine Namen wieder an.
 
 ## Testen
 

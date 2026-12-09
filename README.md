@@ -63,4 +63,5 @@ Nach 20 falschen Versuchen ist 10 Minuten Pause. Code vergessen? Im Supabase-SQL
 
 ## Nach der Feier
 
-Im Admin-Bereich „Anlass löschen“: Einträge, Fotos und Einstellungen sind dann endgültig weg.
+Im Admin-Bereich „Anlass löschen“: Einträge, Namen, Fotos und Einstellungen sind dann endgültig weg. Handys, die den
+Anlass noch offen haben, vergessen ihn beim nächsten Abruf und können nichts mehr hineinschreiben.

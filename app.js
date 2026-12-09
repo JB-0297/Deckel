@@ -47,7 +47,6 @@ const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : "xxxxxxxx-xxxx-4xx
 let GERAET = ls.get("deckel-geraet", null);
 if (!UUID_OK.test(GERAET || "")) { GERAET = uuid(); ls.set("deckel-geraet", GERAET); }
 let ich = ls.get(K("ich"), null);
-let extraNamen = ls.get(K("namen"), []);
 const meine = new Set(ls.get(K("meine"), []));       // Einträge, die dieses Handy angelegt hat
 let queue = ls.get(K("queue"), []);                    // noch nicht gesendete Änderungen
 let unterwegs = [];                                    // gesendet, aber noch nicht wieder geladen
@@ -87,10 +86,11 @@ function demoDaten() { let d = ls.get(DEMOKEY, null); if (!d) { d = demoStart();
 const demoSpeichern = d => ls.set(DEMOKEY, d);
 const demoAlias = (d, n) => (d.al.find(x => x[0] === n) || [n, n])[1];
 const DEMO_API = {
-  stand() { const d = demoDaten(); return { e: d.e.map(x => [x.id, x.cid, x.name, x.k, x.g, x.t]), a: d.a, al: d.al, b: Object.entries(d.b).map(([n, v]) => [n, v.t]), n: [...new Set([...(d.n || []), ...Object.keys(d.b)])].sort() }; },
+  stand() { const d = demoDaten(); return { e: d.e.map(x => [x.id, x.cid, x.name, x.k, x.g, x.t]), a: d.a, al: d.al, b: Object.entries(d.b).map(([n, v]) => [n, v.t]), n: [...new Set([...(d.n || []), ...Object.keys(d.b)])].sort(), g: d.g || 0 }; },
   bilder() { return Object.entries(demoDaten().b).map(([n, v]) => [n, v.bild]); },
-  sync(ops) {
+  sync(ops, gen) {
     const d = demoDaten();
+    if (d.g && (gen == null || gen < d.g)) return -1;
     for (const o of ops) {
       if (o.t === "neu" && !d.e.some(x => x.cid === o.cid)) d.e.push({ id: d.naechste++, cid: o.cid, name: demoAlias(d, normName(o.name)), k: o.k, g: o.g, t: Math.min(Date.now(), o.zeit), geraet: GERAET });
       if (o.t === "weg") d.e = d.e.filter(x => !(x.cid === o.cid && x.geraet === GERAET));
@@ -131,7 +131,7 @@ const DEMO_API = {
     if (fn === "admin_eintrag_loeschen") { const vor = d.e.length; d.e = d.e.filter(x => x.id !== a.p_id); antwort.geloescht = vor - d.e.length; }
     if (fn === "admin_bild_loeschen") { const nm = normName(a.p_name); d.n = [...new Set([...(d.n || []), nm])]; delete d.b[nm]; }
     if (fn === "admin_anlass_setzen") d.a = { titel: String(a.p_titel || "").trim() || null, ehrengast: normName(a.p_ehrengast) || null, rolle: ROLLEN[a.p_rolle] ? a.p_rolle : "braeutigam", tagwechsel: a.p_tagwechsel ?? 6 };
-    if (fn === "admin_anlass_loeschen") { antwort.eintraege = d.e.length; d.e = []; d.b = {}; d.a = null; d.al = []; d.n = []; }
+    if (fn === "admin_anlass_loeschen") { antwort.eintraege = d.e.length; d.e = []; d.b = {}; d.a = null; d.al = []; d.n = []; d.reg = {}; d.g = Date.now(); }
     if (fn === "admin_umbenennen") {
       const alt = normName(a.p_alt), neu = normName(a.p_neu);
       if (!neu) return { ok: false, fehler: "Der neue Name braucht 1 bis 24 Zeichen." };
@@ -162,9 +162,9 @@ async function rpc(fn, args = {}) {
 const api = {
   stand: () => DEMO ? DEMO_API.stand() : rpc("stand", { p_event: EVENT }),
   bilder: () => DEMO ? DEMO_API.bilder() : rpc("bilder", { p_event: EVENT }),
-  sync: ops => DEMO ? DEMO_API.sync(ops) : rpc("sync", { p_event: EVENT, p_geraet: GERAET, p_ops: ops.map(o => o.t === "neu" ? { ...o, zeit: new Date(o.zeit).toISOString() } : o) }),
+  sync: ops => DEMO ? DEMO_API.sync(ops, ls.get(K("gen"), null)) : rpc("sync", { p_event: EVENT, p_geraet: GERAET, p_ops: ops.map(o => o.t === "neu" ? { ...o, zeit: new Date(o.zeit).toISOString() } : o), p_gen: ls.get(K("gen"), null) }),
   namePruefen: name => DEMO ? DEMO_API.namePruefen(name) : rpc("name_pruefen", { p_event: EVENT, p_name: name, p_geraet: GERAET }),
-  bildSetzen: (name, bild) => DEMO ? DEMO_API.bildSetzen(name, bild) : rpc("bild_setzen", { p_event: EVENT, p_name: name, p_bild: bild, p_geraet: GERAET }),
+  bildSetzen: (name, bild) => DEMO ? DEMO_API.bildSetzen(name, bild) : rpc("bild_setzen", { p_event: EVENT, p_name: name, p_bild: bild, p_geraet: GERAET, p_gen: ls.get(K("gen"), null) }),
   admin: (fn, args = {}) => DEMO ? DEMO_API.admin(fn, args) : rpc(fn, args),
 };
 
@@ -241,7 +241,7 @@ function titelListe(r) {
   ].filter(t => t[1]);
 }
 function namenListe(E) {
-  const s = new Set([...E.map(e => e.name), ...(srv.n || []), ...queue.filter(o => o.t === "name").map(o => aufloesen(normName(o.name))), ...extraNamen.map(aufloesen), ...Object.keys(bilder)]);
+  const s = new Set([...E.map(e => e.name), ...(srv.n || []), ...queue.filter(o => o.t === "name").map(o => aufloesen(normName(o.name))), ...Object.keys(bilder)]);
   if (anlass().ehrengast) s.add(anlass().ehrengast);
   if (ich) s.add(ich);
   return [...s].sort((a, b) => a.localeCompare(b, "de"));
@@ -272,7 +272,8 @@ function sync() {
     const ops = queue.slice(0, 100), ids = new Set(ops.map(o => o.t + o.cid));
     let weiter = false;
     try {
-      await api.sync(ops);
+      const r = await api.sync(ops);
+      if (r === -1) { queue = []; queueSpeichern(); netz = "ok"; syncLaeuft = null; await laden(); return; }   // Anlass wurde gelöscht
       queue = queue.filter(o => !ids.has(o.t + o.cid)); queueSpeichern();
       unterwegs.push(...ops); netz = "ok"; weiter = queue.length > 0;
     } catch { netz = "aus"; }
@@ -293,7 +294,13 @@ function rueckgaengig(cids) {
 function aliasePruefen() {
   const al = alias();
   if (ich && al[ich]) { const alt = ich; ich = al[ich]; ls.set(K("ich"), ich); toast(`Aus „${alt}“ wurde „${ich}“.`); }
-  if (extraNamen.some(n => al[n])) { extraNamen = [...new Set(extraNamen.map(n => al[n] || n))]; ls.set(K("namen"), extraNamen); }
+}
+function lokalZuruecksetzen() {
+  const warIch = ich;
+  ich = null; queue = []; unterwegs = []; meine.clear(); bilder = {}; bildStand = {}; werOffen = false; fotoMeldung = "";
+  runde.offen = false; runde.namen.clear(); runde.k = null;
+  for (const k of ["ich", "queue", "meine", "bilder", "bildstand", "stand", "namen"]) ls.set(K(k), k === "ich" ? null : k === "queue" || k === "meine" || k === "namen" ? [] : k === "stand" ? null : {});
+  if (warIch && ansicht !== "admin") toast("Dieser Anlass wurde neu gestartet. Wähl bitte deinen Namen.");
 }
 // Wer schon einen Namen gewählt hat, ist auch beim Server angemeldet (z. B. nach "Anlass löschen" oder alter Version)
 function anmeldungPruefen() {
@@ -314,6 +321,10 @@ function laden() {
     const vorher = unterwegs.slice();
     try {
       const s = await api.stand();
+      const g = Number(s?.g) || 0, bekannt = ls.get(K("gen"), null), zuletzt = ls.get(K("standzeit"), 0);
+      // Anlass gelöscht, seit dieses Handy ihn zuletzt gesehen hat? Dann hier alles vergessen.
+      if (bekannt !== null ? g !== bekannt : g > 0 && zuletzt > 0 && zuletzt < g) lokalZuruecksetzen();
+      ls.set(K("gen"), g);
       srv = { e: Array.isArray(s?.e) ? s.e : [], a: s?.a || null, al: Array.isArray(s?.al) ? s.al : [], b: Array.isArray(s?.b) ? s.b : [], n: Array.isArray(s?.n) ? s.n : [] };
       aliasCache = null; standZeit = Date.now(); netz = "ok";
       ls.set(K("stand"), srv); ls.set(K("standzeit"), standZeit);
@@ -881,7 +892,9 @@ async function adminListeLaden() {
 function renderAnlaesse() {
   const l = adm.liste;
   if (!l) return;
-  const alle = l.some(x => x.event === EVENT) ? l : [{ event: EVENT, titel: anlass().titel, anzahl: srv.e.length, von: null, bis: null }, ...l];
+  const hatDaten = srv.e.length || srv.n.length || srv.a;
+  const alle = l.some(x => x.event === EVENT) || !hatDaten ? l : [{ event: EVENT, titel: anlass().titel, anzahl: srv.e.length, von: null, bis: null }, ...l];
+  if (!alle.length) { $("anlassliste").innerHTML = '<li class="mute">Noch keine Anlässe. Leg unten einen an.</li>'; return; }
   $("anlassliste").innerHTML = alle.map(x => `<li class="${x.event === EVENT ? "hier" : ""}"><span>${esc(x.titel || x.event)}${x.event === EVENT ? " (hier)" : ""}<small>${esc(linkFuer(x.event))}<br>${plural(x.anzahl || 0, "Getränk", "Getränke")} · ${esc(zeitraum(x.von, x.bis))}</small></span>${x.event === EVENT ? "" : `<a class="weg" href="?e=${encodeURIComponent(x.event)}#admin">Verwalten</a>`}</li>`).join("");
 }
 let meldungT = null;
@@ -998,7 +1011,6 @@ $("neuform").addEventListener("submit", async e => {
   e.preventDefault();
   const eingabe = normName($("neuname").value); if (!eingabe) return;
   const n = namenListe(eintraege()).find(x => x.toLowerCase() === eingabe.toLowerCase()) || eingabe;   // "tom" = "Tom"
-  if (!extraNamen.includes(n)) { extraNamen.push(n); ls.set(K("namen"), extraNamen); }
   $("neuname").value = "";
   await nameAntippen(n);
   if (ich === n) $("foto").scrollIntoView({ behavior: "smooth", block: "center" });
@@ -1119,7 +1131,12 @@ $("loeschform").addEventListener("submit", e => {
   e.preventDefault();
   if ($("loeschname").value.trim() !== EVENT) { meldung(`Zum Bestätigen genau „${EVENT}“ eintippen.`, true); return; }
   $("loeschname").value = "";
-  adminAufruf("admin_anlass_loeschen", { p_event: EVENT }, r => `Anlass gelöscht (${plural(r.eintraege || 0, "Eintrag", "Einträge")}).`);
+  adminAufruf("admin_anlass_loeschen", { p_event: EVENT }, r => `Anlass „${EVENT}“ komplett gelöscht (${plural(r.eintraege || 0, "Eintrag", "Einträge")}, alle Namen und Fotos).`).then(async r => {
+    if (!r) return;
+    await adminListeLaden();
+    const rest = (adm.liste || []).filter(x => x.event !== EVENT);
+    if (rest.length) setTimeout(() => { location.href = `?e=${encodeURIComponent(rest[0].event)}#admin`; }, 1800);
+  });
 });
 $("neuTitel").addEventListener("input", e => {
   const t = e.target.value.trim();

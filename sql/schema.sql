@@ -57,6 +57,13 @@ create table if not exists aliase (
   primary key (event, alt)
 );
 
+-- Wann ein Anlass zuletzt gelöscht wurde. Handys mit älterem Stand dürfen danach nichts mehr hineinschreiben
+-- und setzen sich selbst zurück (sonst würden sie gemerkte Namen wieder anmelden).
+create table if not exists loeschungen (
+  event text primary key,
+  zeit  timestamptz not null default now()
+);
+
 create table if not exists einstellungen (
   schluessel text primary key,
   wert       text not null
@@ -72,7 +79,8 @@ alter table anlaesse           enable row level security;
 alter table aliase             enable row level security;
 alter table einstellungen      enable row level security;
 alter table admin_fehlversuche enable row level security;
-revoke all on eintraege, teilnehmer, anlaesse, aliase, einstellungen, admin_fehlversuche from anon, authenticated;
+alter table loeschungen        enable row level security;
+revoke all on eintraege, teilnehmer, anlaesse, aliase, einstellungen, admin_fehlversuche, loeschungen from anon, authenticated;
 revoke all on all sequences in schema public from anon, authenticated;
 
 -- ===================== Hilfsfunktionen (nicht von außen aufrufbar) =====================
@@ -104,6 +112,13 @@ begin
   return false;
 end $$;
 
+-- Stand des Handys (g, in ms) älter als die letzte Löschung des Anlasses?
+create or replace function veraltet(p_event text, p_gen bigint) returns boolean
+language sql stable set search_path = public as $$
+  select exists (select 1 from loeschungen l where l.event = p_event
+                 and (p_gen is null or (extract(epoch from l.zeit) * 1000)::bigint > p_gen))
+$$;
+
 -- ===================== Lesen =====================
 
 -- Alles außer den Bildern in einem Abruf. e: [id, cid, name, getraenk, gramm, zeit_ms]
@@ -118,7 +133,8 @@ language sql stable security definer set search_path = public as $$
     'al', coalesce((select jsonb_agg(jsonb_build_array(alt, neu)) from aliase where event = p_event), '[]'::jsonb),
     'b',  coalesce((select jsonb_agg(jsonb_build_array(name, (extract(epoch from aktualisiert) * 1000)::bigint))
                     from teilnehmer where event = p_event and bild is not null), '[]'::jsonb),
-    'n',  coalesce((select jsonb_agg(name order by name) from teilnehmer where event = p_event), '[]'::jsonb)
+    'n',  coalesce((select jsonb_agg(name order by name) from teilnehmer where event = p_event), '[]'::jsonb),
+    'g',  coalesce((select (extract(epoch from zeit) * 1000)::bigint from loeschungen where event = p_event), 0)
   )
 $$;
 
@@ -134,7 +150,9 @@ $$;
 --         {"t":"weg","cid":"…"}, {"t":"name","cid":"…","name":"Klaus","ueber":false}]
 --         name = Namen anmelden; ueber = true übernimmt einen Namen, den bisher ein anderes Handy hatte
 -- Kaputte Einzelteile werden übersprungen, damit der Rest durchgeht. Doppelt gesendete zählen einmal.
-create or replace function sync(p_event text, p_geraet uuid, p_ops jsonb) returns integer
+-- p_gen = 'g' aus stand, den das Handy zuletzt kannte. Ist der Anlass seitdem gelöscht worden: Rückgabe -1, nichts gespeichert.
+drop function if exists sync(text, uuid, jsonb);
+create or replace function sync(p_event text, p_geraet uuid, p_ops jsonb, p_gen bigint default null) returns integer
 language plpgsql security definer set search_path = public as $$
 declare
   op jsonb;
@@ -150,6 +168,7 @@ begin
      or (select count(*) from eintraege where event = p_event and eingetragen > now() - interval '1 minute') > 600 then
     raise exception 'Zu viele Einträge in kurzer Zeit';
   end if;
+  if veraltet(p_event, p_gen) then return -1; end if;
 
   for op in select value from jsonb_array_elements(p_ops) loop
     begin
@@ -182,10 +201,12 @@ begin
 end $$;
 
 -- Bild setzen: neu anlegen oder ersetzen, aber nur vom selben Handy (oder wenn es noch kein Bild gibt)
-create or replace function bild_setzen(p_event text, p_name text, p_bild text, p_geraet uuid) returns boolean
+drop function if exists bild_setzen(text, text, text, uuid);
+create or replace function bild_setzen(p_event text, p_name text, p_bild text, p_geraet uuid, p_gen bigint default null) returns boolean
 language plpgsql security definer set search_path = public as $$
 declare v_name text := name_aufloesen(p_event, name_norm(p_name));
 begin
+  if veraltet(p_event, p_gen) then raise exception 'Dieser Anlass wurde gelöscht. Bitte Seite neu laden.'; end if;
   insert into teilnehmer (event, name, bild, geraet)
   values (p_event, v_name, p_bild, p_geraet)
   on conflict (event, name) do update
@@ -332,6 +353,7 @@ begin
   delete from teilnehmer where event = p_event;
   delete from anlaesse where event = p_event;
   delete from aliase where event = p_event;
+  insert into loeschungen (event) values (p_event) on conflict (event) do update set zeit = now();
   return jsonb_build_object('ok', true, 'eintraege', n);
 end $$;
 
@@ -345,7 +367,7 @@ begin
              'event', x.event, 'titel', a.titel, 'ehrengast', a.ehrengast, 'rolle', a.rolle, 'anzahl', coalesce(s.n, 0),
              'von', (extract(epoch from s.von) * 1000)::bigint, 'bis', (extract(epoch from s.bis) * 1000)::bigint)
            order by coalesce(s.bis, a.angelegt) desc nulls last)
-    from (select event from anlaesse union select distinct event from eintraege) x
+    from (select event from anlaesse union select event from eintraege union select event from teilnehmer) x
     left join anlaesse a using (event)
     left join (select event, count(*) as n, min(erstellt) as von, max(erstellt) as bis from eintraege group by event) s using (event)
   ), '[]'::jsonb));
@@ -368,11 +390,11 @@ end $$;
 
 -- ===================== Rechte =====================
 
-revoke all on function name_norm(text), name_aufloesen(text, text), admin_ok(text)
+revoke all on function name_norm(text), name_aufloesen(text, text), admin_ok(text), veraltet(text, bigint)
   from public, anon, authenticated;
 
 revoke all on function
-  stand(text), bilder(text), sync(text, uuid, jsonb), bild_setzen(text, text, text, uuid), name_pruefen(text, text, uuid),
+  stand(text), bilder(text), sync(text, uuid, jsonb, bigint), bild_setzen(text, text, text, uuid, bigint), name_pruefen(text, text, uuid),
   admin_status(), admin_festlegen(text), admin_pruefen(text), admin_code_aendern(text, text),
   admin_eintrag_loeschen(text, text, bigint), admin_umbenennen(text, text, text, text),
   admin_bild_loeschen(text, text, text), admin_anlass_setzen(text, text, text, text, text, integer),
@@ -380,7 +402,7 @@ revoke all on function
   from public;
 
 grant execute on function
-  stand(text), bilder(text), sync(text, uuid, jsonb), bild_setzen(text, text, text, uuid), name_pruefen(text, text, uuid),
+  stand(text), bilder(text), sync(text, uuid, jsonb, bigint), bild_setzen(text, text, text, uuid, bigint), name_pruefen(text, text, uuid),
   admin_status(), admin_festlegen(text), admin_pruefen(text), admin_code_aendern(text, text),
   admin_eintrag_loeschen(text, text, bigint), admin_umbenennen(text, text, text, text),
   admin_bild_loeschen(text, text, text), admin_anlass_setzen(text, text, text, text, text, integer),
